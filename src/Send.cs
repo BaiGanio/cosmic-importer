@@ -40,7 +40,7 @@ public static class Send
 
         var payload = ImportPayload.Build(facts, manifest);
         var importFile = Path.Combine(outDir, "import.json");
-        await File.WriteAllTextAsync(importFile, JsonSerializer.Serialize(new { objects = payload.Objects }, BuildCandidates.Json) + "\n");
+        await File.WriteAllTextAsync(importFile, ImportPayload.ToJson(payload.Objects) + "\n");
         Console.WriteLine($"Objects with images: {payload.Objects.Count}, images: {payload.Objects.Sum(o => o.Images.Count)}; written: {importFile}");
         foreach (var s in payload.Skipped) Console.WriteLine($"  skipped: {s}");
         if (dryRun) { Console.WriteLine("Dry run: nothing sent."); return 0; }
@@ -72,7 +72,7 @@ public static class Send
         var failed = false;
         foreach (var batch in ImportPayload.Batches(payload.Objects))
         {
-            var response = await http.PostAsJsonAsync($"{api}/api/cosmic/import", new { objects = batch }, BuildCandidates.Json);
+            var response = await http.PostAsync($"{api}/api/cosmic/import", new StringContent(ImportPayload.ToJson(batch), System.Text.Encoding.UTF8, "application/json"));
             var body = await response.Content.ReadAsStringAsync();
             Console.WriteLine($"Batch of {batch.Count}: {(int)response.StatusCode} {body}");
             if (!response.IsSuccessStatusCode) { failed = true; break; }

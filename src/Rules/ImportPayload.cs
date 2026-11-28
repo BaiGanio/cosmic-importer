@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace BGAPI.Cosmic.Importer.Rules;
 
 /// <summary>One image in the brief's shape.</summary>
@@ -59,4 +61,8 @@ public static class ImportPayload
     /// <summary>Batches of at most <see cref="MaxBatch"/> objects (D9: more is a 400).</summary>
     public static IReadOnlyList<IReadOnlyList<ImportObject>> Batches(IReadOnlyList<ImportObject> objects) =>
         objects.Chunk(MaxBatch).Select(c => (IReadOnlyList<ImportObject>)c).ToList();
+
+    /// <summary>The body of POST /api/cosmic/import, as send writes it. Checked against docs/briefs/cosmic.schema.json (ContractTests).</summary>
+    public static string ToJson(IReadOnlyList<ImportObject> objects) =>
+        JsonSerializer.Serialize(new { objects }, BuildCandidates.Json);
 }
