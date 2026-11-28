@@ -1,6 +1,6 @@
 # Data sources
 
-> Status: APPROVED 2026-11-24. Revised 2026-11-27 (BaiGanio/baiganio-platform#2), 2026-11-28 (BaiGanio/baiganio-platform#4). Copied from baiganio-platform `plans/cosmic-origins/data-sources.md`. Do not edit it here.
+> Status: APPROVED 2026-11-24. Revised 2026-11-27 (BaiGanio/baiganio-platform#2), 2026-11-28 (BaiGanio/baiganio-platform#4, #6). Copied from baiganio-platform `plans/cosmic-origins/data-sources.md`. Do not edit it here.
 > To change it, open an issue in `BaiGanio/baiganio-platform` (template "Change request").
 > This file is the source of truth for where Cosmic Origins data comes from, and for the credits we show.
 > Licenses checked 2026-07-10 (old plan). Image credits checked live 2026-11-24. Check again before the first real import.
@@ -82,6 +82,8 @@ on the importer's no-photo list. When we find a photo later, the next import add
 
 The importer stores the credit on every image (`credit`, `license`, `sourcePage`) and
 every source (`catalog`, `catalogId`, `license`, `url`).
+An image `description` is the text of the image page. It has the same terms as the image,
+so the image `credit` and `sourcePage` cover it.
 
 ## Refresh
 

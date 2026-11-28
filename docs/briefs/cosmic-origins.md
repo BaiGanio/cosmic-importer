@@ -1,6 +1,6 @@
 # Brief: Cosmic Origins on BGAPI (cosmic-importer)
 
-> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
+> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#6). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
 > To change it, open an issue in `BaiGanio/baiganio-platform` (template "Change request").
 > Master plan: baiganio-platform `plans/cosmic-origins/README.md` (private).
 > This brief has all you need. You do not need the platform repo.
@@ -72,7 +72,8 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
   "discovered": "964", "description": "", "tags": ["local-group"],
   "facts":   [{ "key": "diameter", "label": "Diameter", "value": "152000", "unit": "ly" }],
   "images":  [{ "url": "https://images-assets.nasa.gov/...", "thumbUrl": "https://images-assets.nasa.gov/...",
-                "credit": "NASA/JPL-Caltech", "license": "public-domain", "sourcePage": "https://images.nasa.gov/details/..." }],
+                "credit": "NASA/JPL-Caltech", "license": "public-domain", "sourcePage": "https://images.nasa.gov/details/...",
+                "description": "The text of the image page." }],
   "sources": [{ "catalog": "OpenNGC", "catalogId": "NGC0224", "license": "CC-BY-SA-4.0", "url": "https://github.com/mattiaverga/OpenNGC" }],
   "updatedAt": "2026-11-24T10:00:00Z"
 }
@@ -85,6 +86,7 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
 - At least 1 image. Every image has `credit`, `license` and `sourcePage`.
 - Image `url` / `thumbUrl`: `https` only, on one of these hosts: `images-assets.nasa.gov`,
   `cdn.esahubble.org`, `cdn.esawebb.org`, `cdn.eso.org`, `storage.noirlab.edu`.
+- Image `description`: optional, plain text (no HTML), as the image page gives it. Max 4000 characters.
 - Units are in the field name (`distanceLy`). Values special to one catalog go in `facts`.
 - `updatedAt` is set by BGAPI. It is ignored on import.
 
