@@ -30,7 +30,7 @@ public static class ModelReview
         var drop = (old?.Drop ?? []).Where(p => !images.Contains(p)).ToList();
         if (agree) drop.AddRange(images.Distinct());
         var choices = new ReviewServer.Choices(drop, old?.Keep ?? []);
-        if (choices.Drop.Count + choices.Keep.Count == 0) next.Remove(slug);
+        if (choices.IsEmpty) next.Remove(slug);
         else next[slug] = choices;
         return next;
     }

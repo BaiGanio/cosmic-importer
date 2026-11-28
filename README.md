@@ -210,6 +210,7 @@ It starts 2 pages. Stop them with Ctrl+C.
 | --- | --- | --- |
 | Code filter | http://localhost:5199/ | what the code rules kept and dropped (step 3) |
 | Model | http://localhost:5199/model | what the model said about each image the code kept (step 4) |
+| Marked | http://localhost:5199/marked | the images you marked "other object", to look at later |
 
 ### 5a. The code filter page
 
@@ -231,6 +232,30 @@ It starts 2 pages. Stop them with Ctrl+C.
 - Badge **old rules**: you changed `docs/image-rules.md` (or the page text) after the model
   answered. Run the agent again.
 - The page reads the answers when it loads. So you can run the agent and reload the page.
+
+### 5b2. Mark an image as "other object"
+
+Some images are real photos, but of another object. Example: "Seyfert's Sextet, NGC 6027",
+found by the search "M40". Click **☆ mark: other object** on its card, on any page.
+
+- It goes to `docs/marked.json`, in full: title, names on the page, credit, links. No run changes it.
+- The **Marked** page shows them all. **Unmark** takes one out.
+- A mark does **not** change the final set. To drop the image from the object too, untick it or
+  agree with the model drop.
+- On the model page, a model drop with **R9** (another object) shows **★ other object** already on.
+  **Agree** drops it and marks it in `docs/marked.json`. **Undo** takes both out. Click the mark first to
+  turn it off: then agree only drops it.
+
+### 5b3. The texts (always saved)
+
+- **Object description:** the Wikidata text (for example "Optical double star in the constellation
+  Ursa Major."). You see it over each object. The website types it out on the detail page.
+- **Image text:** the text of each image page (NASA, ESA/Hubble, ESA/Webb, ESO, NOIRLab).
+  Click an image to read it.
+- You do not pick them. **Approve** saves both in `out/manifest.json`. A mark saves the image text
+  in `docs/marked.json`.
+- `send` sends the object description. The image text stays in the manifest: the brief's image
+  shape has no field for it (a change request to BGAPI is needed first).
 
 ### 5c. Approve an object: the official set
 

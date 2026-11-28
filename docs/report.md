@@ -1,7 +1,7 @@
 # Cosmic: extract report (X01 step 9, stage 2)
 
 Written by the importer (`dotnet run --project src`). Do not edit by hand: the next run writes it again (D30).
-Run on 2026-11-24. Sources: OpenNGC `v20260501`, Wikidata entities of 2026-11-24 (`INVENTORY.md`). Edge cases: `edge-cases.json`.
+Run on 2026-11-28. Sources: OpenNGC `v20260501`, Wikidata entities of 2026-11-24 (`INVENTORY.md`). Edge cases: `edge-cases.json`.
 
 ## Summary
 

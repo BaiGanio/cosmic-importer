@@ -17,6 +17,7 @@ public sealed record ImportObject
     public double? DistanceLy { get; init; }
     public double? Magnitude { get; init; }
     public string? Discovered { get; init; }
+    public string? Description { get; init; }
     public IReadOnlyList<Fact>? Facts { get; init; }
     public required IReadOnlyList<ImportImage> Images { get; init; }
     public IReadOnlyList<Source>? Sources { get; init; }
@@ -24,7 +25,8 @@ public sealed record ImportObject
 
 /// <summary>
 /// X01 stage 5: joins the facts (out/messier.json) with the approved images (out/manifest.json). Only approved
-/// objects go in, with every approved image (D60), in the approved order. An object with no image is not sent
+/// objects go in, with every approved image (D60), in the approved order, and the approved description (Wikidata).
+/// The page text of each image stays in the manifest: the brief's image shape has no field for it. An object with no image is not sent
 /// (the brief rejects it) and is listed in Skipped.
 /// </summary>
 public static class ImportPayload
@@ -46,7 +48,8 @@ public static class ImportPayload
             {
                 Slug = f.Slug, Name = f.Name, Aliases = f.Aliases, Category = f.Category, Subcategory = f.Subcategory,
                 Constellation = f.Constellation, Ra = f.Ra, Dec = f.Dec, DistanceLy = f.DistanceLy,
-                Magnitude = f.Magnitude, Discovered = f.Discovered, Facts = f.Facts, Sources = f.Sources,
+                Magnitude = f.Magnitude, Discovered = f.Discovered, Facts = f.Facts,
+                Description = approved.Description, Sources = f.Sources,
                 Images = approved.Images.Select(i => new ImportImage(i.Url, i.ThumbUrl, i.Credit, i.License, i.SourcePage)).ToList(),
             });
         }

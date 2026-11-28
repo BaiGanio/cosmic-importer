@@ -9,6 +9,8 @@ header button.tab.on{background:#4a7;color:#fff}
 #status{color:#9c9}#status.err{color:#f88}
 .approve{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
 .approve button{padding:4px 10px;cursor:pointer}
+.desc{font-size:13px;color:#ccc;background:#1b1b1b;border-left:3px solid #357;padding:4px 8px;margin:0 0 8px;max-width:1100px}.desc button{margin-left:8px;cursor:pointer}
+.mark{display:block;margin:2px 4px 6px;font-size:12px;padding:2px 6px;cursor:pointer;background:#333;color:#ddd;border:1px solid #555;border-radius:3px}.mark.on{background:#536;color:#fff;border-color:#a7c}
 .approve .ok{color:#7d7}.approve .warn{color:#fc6}.approve .none{color:#999}
 main{padding:8px 16px}
 h2{margin:24px 0 4px;font-size:18px}
@@ -28,7 +30,7 @@ h2{margin:24px 0 4px;font-size:18px}
 #info .credit{white-space:pre-line;background:#222;padding:6px}
 #info a{color:#8cf}
 </style></head><body>
-<header><strong>Cosmic</strong><nav><a href="/" class="on">Code filter</a><a href="/model">Model</a></nav>
+<header><strong>Cosmic</strong><nav><a href="/" class="on">Code filter</a><a href="/model">Model</a><a href="/marked">Marked</a></nav>
 <button class="tab on" id="tabKept">Kept</button><button class="tab" id="tabDropped">Dropped</button>
 <label><input type="checkbox" id="namedOnly"> named only</label>
 <span id="count"></span>
@@ -63,6 +65,7 @@ function card(o,c,isKept){
   var lab=el('label');var cb=el('input');cb.type='checkbox';cb.checked=inSet;
   cb.addEventListener('change',function(){dirty=true;if(isKept)set(drop,o.slug,c,!cb.checked);else set(keep,o.slug,c,cb.checked);d.className='card '+(cb.checked?'in':'out');count();summary(o);});
   lab.appendChild(cb);lab.appendChild(document.createTextNode(isKept?' keep':' bring back'));d.appendChild(lab);
+  d.appendChild(markButton(o.slug,c.source,c.sourceId));
   return d;
 }
 var sums={};
@@ -80,6 +83,24 @@ function render(){
   });
   count();window.scrollTo(0,y);
 }
+var marked={};
+function setMarked(list){marked={};(list||[]).forEach(function(k){marked[k]=true;});}
+function markLabel(on){return on?'★ other object (marked)':'☆ mark: other object';}
+function markButton(slug,source,id){
+  var k=slug+'|'+source+'|'+id, on=!!marked[k];
+  var b=el('button','mark'+(on?' on':''),markLabel(on));
+  b.addEventListener('click',function(e){
+    e.stopPropagation();
+    var st=document.getElementById('status');st.className='';st.textContent='saving...';
+    fetch('/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug,source:source,id:id,mark:!on})})
+    .then(function(r){return r.text().then(function(t){
+      if(!r.ok)throw new Error(t);st.textContent=t;
+      if(on)delete marked[k];else marked[k]=true;on=!on;b.className='mark'+(on?' on':'');b.textContent=markLabel(on);
+    });})
+    .catch(function(err){st.className='err';st.textContent='error: '+err.message;});
+  });
+  return b;
+}
 function approveBar(o,before){
   var a=approval[o.slug]||{}, bar=el('div','approve'), txt, cls;
   if(!a.approvedOn){cls='none';txt='Not approved yet. Final set now: '+a.finalCount+' images.';}
@@ -90,8 +111,15 @@ function approveBar(o,before){
   var b=el('button',null,a.approvedOn?'Approve again':'Approve '+o.slug);
   b.addEventListener('click',function(){approve(o.slug,true,before);});bar.appendChild(b);
   if(a.approvedOn){var u=el('button',null,'Unapprove');u.addEventListener('click',function(){if(confirm('Take '+o.slug+' out of the official file?'))approve(o.slug,false);});bar.appendChild(u);}
-  return bar;
+  var w=el('div');w.appendChild(bar);w.appendChild(descBox(o));return w;
 }
+function descBox(o){
+  var a=approval[o.slug]||{}, box=el('div','desc');
+  box.appendChild(el('b',null,'Description (Wikidata): '));
+  box.appendChild(document.createTextNode(a.description||'(none)'));
+  return box;
+}
+
 function loadApproval(){return fetch('/approval').then(function(r){return r.json();}).then(function(a){approval=a;});}
 function approve(slug,on,before){
   var st=document.getElementById('status');st.className='';st.textContent='approving...';
@@ -112,6 +140,7 @@ function show(o,c,isKept){
   else info.appendChild(el('p',null,'Dropped by '+c.by+': '+c.reason));
   if(c.credit){info.appendChild(el('p',null,'Credit'+(c.creditFrom&&c.creditFrom!=='credit'?' (from '+c.creditFrom+')':'')+':'));info.appendChild(el('div','credit',c.credit));}
   if(c.license)info.appendChild(el('p',null,'License: '+c.license));
+  if(c.description){info.appendChild(el('p',null,'Page text:'));info.appendChild(el('div','credit',c.description));}
   var a=el('a',null,'Source page');a.href=safe(c.sourcePage);a.target='_blank';a.rel='noopener noreferrer';info.appendChild(a);
   info.appendChild(el('p',null,'Sizes:'));
   (c.sizes||[]).forEach(function(s){var l=el('a',null,s.name);l.href=safe(s.url);l.target='_blank';l.rel='noopener noreferrer';info.appendChild(l);info.appendChild(document.createTextNode('  '));});
@@ -136,7 +165,7 @@ document.getElementById('save').addEventListener('click',function(){
 });
 function load(){
   return fetch('/data').then(function(r){return r.json();}).then(function(d){
-    data=d;approval=d.approval||{};drop={};keep={};var p=d.picks||{};
+    data=d;approval=d.approval||{};setMarked(d.marked);drop={};keep={};var p=d.picks||{};
     Object.keys(p).forEach(function(s){(p[s].drop||[]).forEach(function(x){drop[s]=drop[s]||{};drop[s][x.source+'|'+x.id]=true;});(p[s].keep||[]).forEach(function(x){keep[s]=keep[s]||{};keep[s][x.source+'|'+x.id]=true;});});
     render();
   });

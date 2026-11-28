@@ -10,6 +10,8 @@ header a{color:#8cf}
 #status{color:#9c9}#status.err{color:#f88}
 .approve{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
 .approve button{padding:4px 10px;cursor:pointer}
+.desc{font-size:13px;color:#ccc;background:#1b1b1b;border-left:3px solid #357;padding:4px 8px;margin:0 0 8px;max-width:1100px}.desc button{margin-left:8px;cursor:pointer}
+.mark{display:block;margin:2px 4px 6px;font-size:12px;padding:2px 6px;cursor:pointer;background:#333;color:#ddd;border:1px solid #555;border-radius:3px}.mark.on{background:#536;color:#fff;border-color:#a7c}
 .approve .ok{color:#7d7}.approve .warn{color:#fc6}.approve .none{color:#999}
 .note{margin:8px 16px 0;color:#999;font-size:13px}
 main{padding:8px 16px}
@@ -35,11 +37,12 @@ main{padding:8px 16px}
 #info .credit{white-space:pre-line}
 #info a{color:#8cf}
 </style></head><body>
-<header><strong>Cosmic</strong><nav><a href="/">Code filter</a><a href="/model" class="on">Model</a></nav><span id="model"></span>
+<header><strong>Cosmic</strong><nav><a href="/">Code filter</a><a href="/model" class="on">Model</a><a href="/marked">Marked</a></nav><span id="model"></span>
 <button class="tab on" id="tabDrop">Model dropped</button><button class="tab" id="tabKeep">Model kept</button>
 <span id="count"></span><span id="status"></span></header>
 <p class="note">The model checks only the images that the code kept. A model drop counts only when you agree.
 "Agree" saves at once to docs/picks.json, as a drop. No agree: the image stays kept, as the code decided.
+An R9 drop (another object) shows "other object" already on. Agree marks it in docs/marked.json too. Click the mark to turn that off.
 Reload the code filter page before you save there.</p>
 <main id="main">Loading...</main>
 <div id="overlay"><img id="big" alt=""><div id="info"></div></div>
@@ -74,6 +77,7 @@ function card(o,c){
     cb.addEventListener('change',function(){agree(o.slug,[c],cb.checked,function(ok){if(!ok)cb.checked=!cb.checked;});});
     lab.appendChild(cb);lab.appendChild(document.createTextNode(' agree: drop it'));d.appendChild(lab);
   } else if(c.dropped) d.appendChild(el('div','you','You dropped this on the code filter page.'));
+  d.appendChild(isDrop&&!c.dropped&&isOther(c)?proposeButton(o.slug,img):markButton(o.slug,img.source,img.sourceId));
   return d;
 }
 function render(){
@@ -106,6 +110,37 @@ function render(){
   document.getElementById('count').textContent='You agreed '+t.agreed+' of '+t.drop+'. Not checked yet: '+t.none+'.'+(t.old?' Old rules: '+t.old+'.':'');
   window.scrollTo(0,y);
 }
+var marked={};
+function setMarked(list){marked={};(list||[]).forEach(function(k){marked[k]=true;});}
+// R9: "the picture shows another object". A model drop with R9 is proposed as "other object": on until you turn it off.
+// Agree marks it in docs/marked.json; undo takes the mark out. noMark: the R9 cards you turned off (this page only).
+var noMark={};
+function key(slug,img){return slug+'|'+img.source+'|'+img.sourceId;}
+function isOther(c){return c.state==='drop'&&c.answer.broken.indexOf('R9')>=0;}
+function proposeButton(slug,img){
+  var k=key(slug,img);
+  if(marked[k])return markButton(slug,img.source,img.sourceId);
+  var b=el('button','mark');
+  function paint(){var on=!noMark[k];b.className='mark'+(on?' on':'');b.textContent=on?'★ other object (saved when you agree)':'☆ mark: other object (not when you agree)';}
+  b.addEventListener('click',function(e){e.stopPropagation();if(noMark[k])delete noMark[k];else noMark[k]=true;paint();});
+  paint();return b;
+}
+function markLabel(on){return on?'★ other object (marked)':'☆ mark: other object';}
+function markButton(slug,source,id){
+  var k=slug+'|'+source+'|'+id, on=!!marked[k];
+  var b=el('button','mark'+(on?' on':''),markLabel(on));
+  b.addEventListener('click',function(e){
+    e.stopPropagation();
+    var st=document.getElementById('status');st.className='';st.textContent='saving...';
+    fetch('/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug,source:source,id:id,mark:!on})})
+    .then(function(r){return r.text().then(function(t){
+      if(!r.ok)throw new Error(t);st.textContent=t;
+      if(on)delete marked[k];else marked[k]=true;on=!on;b.className='mark'+(on?' on':'');b.textContent=markLabel(on);
+    });})
+    .catch(function(err){st.className='err';st.textContent='error: '+err.message;});
+  });
+  return b;
+}
 function approveBar(o,before){
   var a=approval[o.slug]||{}, bar=el('div','approve'), txt, cls;
   if(!a.approvedOn){cls='none';txt='Not approved yet. Final set now: '+a.finalCount+' images.';}
@@ -116,8 +151,15 @@ function approveBar(o,before){
   var b=el('button',null,a.approvedOn?'Approve again':'Approve '+o.slug);
   b.addEventListener('click',function(){approve(o.slug,true,before);});bar.appendChild(b);
   if(a.approvedOn){var u=el('button',null,'Unapprove');u.addEventListener('click',function(){if(confirm('Take '+o.slug+' out of the official file?'))approve(o.slug,false);});bar.appendChild(u);}
-  return bar;
+  var w=el('div');w.appendChild(bar);w.appendChild(descBox(o));return w;
 }
+function descBox(o){
+  var a=approval[o.slug]||{}, box=el('div','desc');
+  box.appendChild(el('b',null,'Description (Wikidata): '));
+  box.appendChild(document.createTextNode(a.description||'(none)'));
+  return box;
+}
+
 function loadApproval(){return fetch('/approval').then(function(r){return r.json();}).then(function(a){approval=a;});}
 function approve(slug,on,before){
   var st=document.getElementById('status');st.className='';st.textContent='approving...';
@@ -129,11 +171,15 @@ function approve(slug,on,before){
 }
 function agree(slug,cards,on,done){
   status.className='';status.textContent='saving...';
+  function pick(c){return {source:c.image.source,id:c.image.sourceId};}
+  // Agree: mark the R9 drops not turned off and not marked yet. Undo: unmark the R9 drops that are marked.
+  var mark=cards.filter(function(c){var k=key(slug,c.image);return isOther(c)&&(on?!noMark[k]&&!marked[k]:!!marked[k]);});
   fetch('/model/agree',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({slug:slug,agree:on,images:cards.map(function(c){return {source:c.image.source,id:c.image.sourceId};})})})
+    body:JSON.stringify({slug:slug,agree:on,images:cards.map(pick),mark:mark.map(pick)})})
   .then(function(r){return r.text().then(function(txt){
     if(!r.ok)throw new Error(txt);
-    cards.forEach(function(c){c.dropped=on;});status.textContent='saved: '+txt;
+    cards.forEach(function(c){c.dropped=on;});
+    mark.forEach(function(c){var k=key(slug,c.image);if(on)marked[k]=true;else delete marked[k];});status.textContent='saved: '+txt;
     return loadApproval().then(function(){render();if(done)done(true);});
   });})
   .catch(function(e){status.className='err';status.textContent='error: '+e.message;if(done)done(false);});
@@ -157,6 +203,7 @@ function show(c){
   info.appendChild(k);
   if(img.credit){info.appendChild(el('p',null,'Credit'+(img.creditFrom&&img.creditFrom!=='credit'?' (from '+img.creditFrom+')':'')+':'));info.appendChild(el('div','box credit',img.credit));}
   if(img.license)info.appendChild(el('p',null,'License: '+img.license));
+  if(img.description){info.appendChild(el('p',null,'Page text:'));info.appendChild(el('div','box credit',img.description));}
   var s=el('a',null,'Source page');s.href=safe(img.sourcePage);s.target='_blank';s.rel='noopener noreferrer';info.appendChild(s);
   overlay.className='on';
 }
@@ -167,7 +214,7 @@ document.getElementById('tabDrop').addEventListener('click',function(){setTab('d
 document.getElementById('tabKeep').addEventListener('click',function(){setTab('keep');});
 function load(){
   return fetch('/model/data').then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t);});return r.json();}).then(function(d){
-    data=d;approval=d.approval||{};document.getElementById('model').textContent='model '+d.model;render();
+    data=d;approval=d.approval||{};setMarked(d.marked);document.getElementById('model').textContent='model '+d.model;render();
   });
 }
 // Back from the code filter page (or after an agent run): read everything again.

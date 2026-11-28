@@ -13,6 +13,7 @@
   <ItemGroup>
     <None Update="Review/review.html" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Review/model.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Review/marked.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

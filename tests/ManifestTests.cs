@@ -20,7 +20,7 @@ public class ManifestTests
     {
         var f = Manifest.FinalSet(O([C("a"), C("b")]), null);
         Assert.Equal(["a", "b"], f.Images.Select(i => i.SourceId));
-        Assert.Equal(new ManifestImage("esahubble", "a", "t a", "https://u/a", "https://t/a", "credit a", "CC-BY-4.0", "https://esahubble.org/images/a/"), f.Images[0]);
+        Assert.Equal(new ManifestImage("esahubble", "a", "t a", "https://u/a", "https://t/a", "credit a", "CC-BY-4.0", "https://esahubble.org/images/a/", null), f.Images[0]);
         Assert.Empty(f.NotSent);
     }
 
@@ -51,6 +51,22 @@ public class ManifestTests
         var ba = Manifest.FinalSet(O([C("b"), C("a")]), null).Images;
         Assert.True(Manifest.Same(ab, ab));
         Assert.False(Manifest.Same(ab, ba));
+    }
+
+    [Fact]
+    public void Every_approved_image_keeps_its_page_text()
+    {
+        var f = Manifest.FinalSet(O([C("a") with { Description = "Page text of a." }, C("b")]), null);
+        Assert.Equal(["Page text of a.", null], f.Images.Select(i => i.Description));
+    }
+
+    [Fact]
+    public void A_new_wikidata_description_means_the_approved_object_is_not_the_same()
+    {
+        var final = Manifest.FinalSet(O([C("a")]), null);
+        var approved = new ManifestObject("on", final.Images) { Description = "w" };
+        Assert.True(Manifest.Same(approved, final, "w"));
+        Assert.False(Manifest.Same(approved, final, "new"));
     }
 
     [Fact]

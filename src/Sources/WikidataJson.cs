@@ -29,6 +29,9 @@ public static class WikidataJson
             Label = entity.TryGetProperty("labels", out var labels) && labels.TryGetProperty("en", out var en)
                 ? en.GetProperty("value").GetString()
                 : null,
+            Description = entity.TryGetProperty("descriptions", out var descriptions) && descriptions.TryGetProperty("en", out var den)
+                ? den.GetProperty("value").GetString()
+                : null,
             Messier = messierCode is not null
                 && int.TryParse(new string(messierCode.Where(char.IsAsciiDigit).ToArray()), NumberStyles.None, CultureInfo.InvariantCulture, out var m)
                     ? m : null,

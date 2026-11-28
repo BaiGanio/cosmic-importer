@@ -14,6 +14,8 @@ public sealed record CosmicObject
     public double? DistanceLy { get; init; }
     public double? Magnitude { get; init; }
     public string? Discovered { get; init; }
+    /// <summary>The Wikidata description (English), as Wikidata writes it. The default object description.</summary>
+    public string? Description { get; init; }
     public IReadOnlyList<Fact>? Facts { get; init; }
     public IReadOnlyList<Source>? Sources { get; init; }
 }
@@ -44,6 +46,7 @@ public sealed record WikidataEntity
 {
     public required string Id { get; init; }
     public string? Label { get; init; }
+    public string? Description { get; init; }
     public int? Messier { get; init; }
     public IReadOnlyList<string> CatalogCodes { get; init; } = [];
     public IReadOnlyList<DistanceClaim> Distances { get; init; } = [];

@@ -37,6 +37,7 @@ public static class Merge
         Aliases = NullIfEmpty(Names.Aliases("", entity.CatalogCodes, [], null)),
         DistanceLy = Distance.Pick(entity.Distances).LightYears,
         Discovered = Discovered.Format(entity.Discovered),
+        Description = string.IsNullOrWhiteSpace(entity.Description) ? null : entity.Description.Trim(),
         Sources = [WikidataSource(entity.Id)],
     };
 
@@ -65,6 +66,7 @@ public static class Merge
             Magnitude = o?.Magnitude,
             DistanceLy = w.DistanceLy,
             Discovered = w.Discovered,
+            Description = w.Description,
             Facts = o?.Facts,
             Sources = sources,
         };

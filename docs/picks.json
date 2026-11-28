@@ -1,0 +1,301 @@
+{
+  "savedOn": "2026-11-28T11:48:01Z",
+  "objects": {
+    "messier-13": {
+      "drop": [
+        {
+          "source": "esahubble",
+          "id": "potw1449a"
+        },
+        {
+          "source": "esahubble",
+          "id": "potw2132a"
+        },
+        {
+          "source": "esahubble",
+          "id": "potw2337a"
+        },
+        {
+          "source": "eso",
+          "id": "eso0122a"
+        },
+        {
+          "source": "esahubble",
+          "id": "heic0810bu"
+        },
+        {
+          "source": "esahubble",
+          "id": "opo0418c"
+        },
+        {
+          "source": "noirlab",
+          "id": "noao-02213"
+        },
+        {
+          "source": "noirlab",
+          "id": "noao-m3-kpno-mayall-4-m"
+        },
+        {
+          "source": "eso",
+          "id": "eso0516a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1205a"
+        },
+        {
+          "source": "eso",
+          "id": "ars_09"
+        },
+        {
+          "source": "eso",
+          "id": "im13f6_1-cc"
+        },
+        {
+          "source": "noirlab",
+          "id": "noirlab2123d"
+        },
+        {
+          "source": "nasa",
+          "id": "0700064"
+        },
+        {
+          "source": "nasa",
+          "id": "0700065"
+        },
+        {
+          "source": "nasa",
+          "id": "GSFC_20171208_Archive_e001116"
+        }
+      ],
+      "keep": [],
+      "isEmpty": false
+    },
+    "messier-45": {
+      "drop": [
+        {
+          "source": "noirlab",
+          "id": "gemini0707b"
+        },
+        {
+          "source": "eso",
+          "id": "potw2039a"
+        },
+        {
+          "source": "noirlab",
+          "id": "iotw2638a"
+        },
+        {
+          "source": "eso",
+          "id": "img_3939-cc"
+        },
+        {
+          "source": "eso",
+          "id": "orion-the-hunter-cc"
+        },
+        {
+          "source": "nasa",
+          "id": "ACD15-0062-004"
+        },
+        {
+          "source": "nasa",
+          "id": "ACD15-0062-020"
+        },
+        {
+          "source": "nasa",
+          "id": "ACD15-0062-021"
+        },
+        {
+          "source": "nasa",
+          "id": "ACD15-0062-021_1"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-001"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-002"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-003"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-004"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-005"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-006"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-007"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2008-ACD08-0272-008"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2010-ACD10-0095-001"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2012-ACD12-0020-006"
+        },
+        {
+          "source": "nasa",
+          "id": "PIA06339"
+        },
+        {
+          "source": "nasa",
+          "id": "PIA06340"
+        },
+        {
+          "source": "esahubble",
+          "id": "potw1232a"
+        },
+        {
+          "source": "esahubble",
+          "id": "potw1826a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1123a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1246a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1347a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1504a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1728a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1816a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1918a"
+        },
+        {
+          "source": "eso",
+          "id": "potw1922a"
+        },
+        {
+          "source": "eso",
+          "id": "potw2004a"
+        },
+        {
+          "source": "noirlab",
+          "id": "iotw2333a"
+        },
+        {
+          "source": "noirlab",
+          "id": "iotw2407a"
+        },
+        {
+          "source": "noirlab",
+          "id": "iotw2432a"
+        },
+        {
+          "source": "esahubble",
+          "id": "heic0817d"
+        },
+        {
+          "source": "eso",
+          "id": "2018_04_17_ES_Moon-Venus_2-CC"
+        },
+        {
+          "source": "eso",
+          "id": "2018_04_17_ES_Moon-Venus_3-CC"
+        },
+        {
+          "source": "eso",
+          "id": "babak-6999pano"
+        },
+        {
+          "source": "eso",
+          "id": "eso0912c"
+        },
+        {
+          "source": "eso",
+          "id": "eso1803b"
+        },
+        {
+          "source": "eso",
+          "id": "lovejoy2014-12-8b-cc"
+        },
+        {
+          "source": "eso",
+          "id": "paranal_orion_cc_8bit"
+        },
+        {
+          "source": "eso",
+          "id": "vlt-brunier-nuit"
+        },
+        {
+          "source": "eso",
+          "id": "vlt_atudorica017-cc"
+        },
+        {
+          "source": "eso",
+          "id": "vlt_atudorica019-cc"
+        },
+        {
+          "source": "eso",
+          "id": "vlt_atudorica021-cc"
+        },
+        {
+          "source": "noirlab",
+          "id": "Summit_night-20-2-CC"
+        },
+        {
+          "source": "noirlab",
+          "id": "gemini-20100128-gn-ext-fe-tl-no-lasers-0484"
+        },
+        {
+          "source": "nasa",
+          "id": "ARC-2012-ACD12-0020-005"
+        },
+        {
+          "source": "nasa",
+          "id": "PIA14096"
+        },
+        {
+          "source": "nasa",
+          "id": "PIA15374"
+        },
+        {
+          "source": "nasa",
+          "id": "PIA24432"
+        },
+        {
+          "source": "nasa",
+          "id": "as16-121-19449"
+        },
+        {
+          "source": "nasa",
+          "id": "iss006e21378"
+        }
+      ],
+      "keep": [],
+      "isEmpty": false
+    }
+  }
+}

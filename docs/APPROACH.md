@@ -62,7 +62,8 @@ Decided on 2026-11-28:
 NGC 6027", found by the search "M40". On the 6 sample objects: 230 of the 516 kept images.
 Until we decide how to filter them, the code keeps them, with a low score ("not named").
 `build-candidates` lists them in `docs/images-report.md`, section "Kept, but the page names only
-other objects", so we can study them. They are also in `out/other-objects.json`, for later sets.
+other objects", so we can study them. They are also in `out/other-objects.json`, for later sets. An image you mark "other object" on a
+review page goes to `docs/marked.json`; no run changes that file.
 
 ## Refresh (next year)
 

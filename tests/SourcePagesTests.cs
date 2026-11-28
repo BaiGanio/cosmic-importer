@@ -92,6 +92,13 @@ public class SourcePagesTests
     }
 
     [Fact]
+    public void Nasa_metadata_gives_its_description_alone()
+    {
+        var m = SourcePages.NasaMetadata("""{"AVAIL:Title": "Andromeda", "AVAIL:Description": " The Andromeda galaxy. ", "AVAIL:Keywords": ["M31"]}""");
+        Assert.Equal("The Andromeda galaxy.", m.Description);
+    }
+
+    [Fact]
     public void A_page_without_a_credit_box_has_no_credit() =>
         Assert.Null(SourcePages.Djangoplicity("<p>nothing</p>").Credit);
 

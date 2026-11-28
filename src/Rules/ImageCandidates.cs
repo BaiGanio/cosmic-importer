@@ -10,6 +10,8 @@ public sealed record ImageCandidate(
 {
     public int Score { get; init; }
     public IReadOnlyList<string> Reasons { get; init; } = [];
+    /// <summary>The text of the image page (NASA: AVAIL:Description). You can pick it as the object description.</summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>An image a rule threw away (D57), with what is needed for a quick look in the review.</summary>
@@ -42,7 +44,7 @@ public static class ImageCandidates
         if (url is null || thumb is null) return No("no web size or no thumbnail on an allowed host");
         var named = Pairing.Names(hit.Title, terms) || page.Names.Any(n => Pairing.Names(n, terms));
         return new(new ImageCandidate(slug, source, hit.Id, hit.Title, page.Type, named,
-            page.Credit, "credit", "CC-BY-4.0", sourcePage, sizes, url, thumb), null);
+            page.Credit, "credit", "CC-BY-4.0", sourcePage, sizes, url, thumb) { Description = page.Description }, null);
     }
 
     public static Result FromNasa(string slug, SearchHit hit, NasaInfo? info, IReadOnlyList<string> terms, IReadOnlyList<string> allowed)
@@ -61,7 +63,7 @@ public static class ImageCandidates
         if (url is null || thumb is null) return No("no web size or no thumbnail on an allowed host");
         var named = Pairing.Names(hit.Title, terms) || hit.Keywords.Any(k => Pairing.Names(k, terms));
         return new(new ImageCandidate(slug, "nasa", hit.Id, hit.Title, null, named,
-            info.Credit, info.CreditFrom!, info.License!, sourcePage, sizes, url, thumb), null);
+            info.Credit, info.CreditFrom!, info.License!, sourcePage, sizes, url, thumb) { Description = info.Description }, null);
     }
 
     private static List<ImageSize> Sizes(IEnumerable<string> urls, IReadOnlyList<string> allowed) =>

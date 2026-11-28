@@ -27,6 +27,14 @@ public class ImportPayloadTests
     }
 
     [Fact]
+    public void The_approved_description_goes_in_and_adds_no_source()
+    {
+        var m = new ManifestFile("on", new() { ["messier-31"] = new ManifestObject("on", [I("a")]) { Description = "barred spiral galaxy" } });
+        var o = Assert.Single(ImportPayload.Build([Fact("messier-31")], m).Objects);
+        Assert.Equal(("barred spiral galaxy", 1), (o.Description, o.Sources!.Count));
+    }
+
+    [Fact]
     public void An_object_that_is_not_approved_is_not_sent() =>
         Assert.Equal(["messier-31"], ImportPayload.Build([Fact("messier-31"), Fact("messier-42")], M(("messier-31", [I("a")]))).Objects.Select(o => o.Slug));
 

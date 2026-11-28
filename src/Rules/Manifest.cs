@@ -1,11 +1,14 @@
 namespace BGAPI.Cosmic.Importer.Rules;
 
-/// <summary>One approved image, written in full, so a new run cannot change it.</summary>
+/// <summary>One approved image, written in full, so a new run cannot change it. Description: the text of its page.</summary>
 public sealed record ManifestImage(string Source, string SourceId, string Title, string Url, string ThumbUrl,
-    string Credit, string License, string SourcePage);
+    string Credit, string License, string SourcePage, string? Description = null);
 
-/// <summary>One approved object: its final images at the moment of the approve.</summary>
-public sealed record ManifestObject(string ApprovedOn, IReadOnlyList<ManifestImage> Images);
+/// <summary>One approved object: its final images and its description (Wikidata) at the moment of the approve.</summary>
+public sealed record ManifestObject(string ApprovedOn, IReadOnlyList<ManifestImage> Images)
+{
+    public string? Description { get; init; }
+}
 
 /// <summary>out/manifest.json: the official set (APPROACH.md stage 4). Only "Approve" on a review page writes it; send reads only it.</summary>
 public sealed record ManifestFile(string SavedOn, Dictionary<string, ManifestObject> Objects);
@@ -28,7 +31,7 @@ public static class Manifest
         foreach (var c in o.Candidates.Where(c => !drop.Contains((c.Source, c.SourceId))))
         {
             if (c.Url is null || c.ThumbUrl is null) { notSent.Add($"{c.Source} {c.SourceId}: no web size or no thumbnail"); continue; }
-            images.Add(new ManifestImage(c.Source, c.SourceId, c.Title, c.Url, c.ThumbUrl, c.Credit, c.License, c.SourcePage));
+            images.Add(new ManifestImage(c.Source, c.SourceId, c.Title, c.Url, c.ThumbUrl, c.Credit, c.License, c.SourcePage, c.Description));
         }
         foreach (var d in o.Dropped.Where(d => keep.Contains((d.Source, d.SourceId))))
             notSent.Add($"{d.Source} {d.SourceId}: brought back, but a dropped image has no license");
@@ -38,6 +41,10 @@ public static class Manifest
     /// <summary>The same images in the same order.</summary>
     public static bool Same(IReadOnlyList<ManifestImage> a, IReadOnlyList<ManifestImage> b) =>
         a.Select(i => (i.Source, i.SourceId)).SequenceEqual(b.Select(i => (i.Source, i.SourceId)));
+
+    /// <summary>The approved object still matches the final set and the description of now.</summary>
+    public static bool Same(ManifestObject approved, Final final, string? description) =>
+        Same(approved.Images, final.Images) && approved.Description == description;
 
     /// <summary>Approve (write the final set of one object) or unapprove (take it out). The other objects stay.</summary>
     public static Dictionary<string, ManifestObject> Set(IReadOnlyDictionary<string, ManifestObject> objects, string slug,

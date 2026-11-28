@@ -15,7 +15,11 @@ public sealed record DjangoplicityPage(string? Credit, string? Type, IReadOnlyLi
 }
 
 /// <summary>What one NASA metadata.json says (D54). Refused: why the item cannot be used, or null.</summary>
-public sealed record NasaInfo(string? Credit, string? CreditFrom, string? License, string? Refused, string Text);
+public sealed record NasaInfo(string? Credit, string? CreditFrom, string? License, string? Refused, string Text)
+{
+    /// <summary>AVAIL:Description alone: the text a person can read.</summary>
+    public string? Description { get; init; }
+}
 
 /// <summary>X01 stage 3: reads the cached detail answers. Values as the source writes them, except CleanCredit (D53).</summary>
 public static partial class SourcePages
@@ -105,7 +109,8 @@ public static partial class SourcePages
         }
         else license = "public-domain";
 
-        return new NasaInfo(credit, from, license, refused, text);
+        var description = Str(root, "AVAIL:Description")?.Trim();
+        return new NasaInfo(credit, from, license, refused, text) { Description = string.IsNullOrEmpty(description) ? null : description };
     }
 
     private static (string?, string?) First(JsonElement root, params (string Key, string From)[] keys)
