@@ -1,9 +1,11 @@
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BGAPI.Cosmic.Importer.Rules;
 
-/// <summary>One image in the brief's shape.</summary>
-public sealed record ImportImage(string Url, string ThumbUrl, string Credit, string License, string SourcePage);
+/// <summary>One image in the brief's shape. Description: the text of its image page (optional, max 4000 characters).</summary>
+public sealed record ImportImage(string Url, string ThumbUrl, string Credit, string License, string SourcePage, string? Description = null);
 
 /// <summary>One object in the brief's shape, with its images: what POST /api/cosmic/import takes (X01 stage 5).</summary>
 public sealed record ImportObject
@@ -28,12 +30,15 @@ public sealed record ImportObject
 /// <summary>
 /// X01 stage 5: joins the facts (out/messier.json) with the approved images (out/manifest.json). Only approved
 /// objects go in, with every approved image (D60), in the approved order, and the approved description (Wikidata).
-/// The page text of each image stays in the manifest: the brief's image shape has no field for it. An object with no image is not sent
+/// Each image takes the text of its page (BaiGanio/baiganio-platform#6), cut to MaxImageDescription. An object with no image is not sent
 /// (the brief rejects it) and is listed in Skipped.
 /// </summary>
 public static class ImportPayload
 {
     public const int MaxBatch = 1000;
+
+    /// <summary>The brief: image description, max 4000 characters.</summary>
+    public const int MaxImageDescription = 4000;
 
     public sealed record Result(IReadOnlyList<ImportObject> Objects, IReadOnlyList<string> Skipped);
 
@@ -52,11 +57,25 @@ public static class ImportPayload
                 Constellation = f.Constellation, Ra = f.Ra, Dec = f.Dec, DistanceLy = f.DistanceLy,
                 Magnitude = f.Magnitude, Discovered = f.Discovered, Facts = f.Facts,
                 Description = approved.Description, Sources = f.Sources,
-                Images = approved.Images.Select(i => new ImportImage(i.Url, i.ThumbUrl, i.Credit, i.License, i.SourcePage)).ToList(),
+                Images = approved.Images.Select(i => new ImportImage(i.Url, i.ThumbUrl, i.Credit, i.License, i.SourcePage, ImageDescription(i.Description))).ToList(),
             });
         }
         return new Result(objects, skipped);
     }
+
+    /// <summary>
+    /// The page text as plain text (the brief: no HTML): entities are decoded first (so an encoded tag goes too), a line break tag becomes a new line, other tags go.
+    /// Trimmed; empty is null; longer than the brief allows is cut, with "…" at the end. NASA texts hold HTML.
+    /// </summary>
+    public static string? ImageDescription(string? text)
+    {
+        var t = text is null ? null : Tag.Replace(LineBreak.Replace(WebUtility.HtmlDecode(text), "\n"), "").Trim();
+        if (string.IsNullOrEmpty(t)) return null;
+        return t.Length <= MaxImageDescription ? t : t[..(MaxImageDescription - 1)].TrimEnd() + "…";
+    }
+
+    private static readonly Regex LineBreak = new(@"<br\s*/?>", RegexOptions.IgnoreCase);
+    private static readonly Regex Tag = new(@"</?[a-zA-Z][^>]*>");
 
     /// <summary>Batches of at most <see cref="MaxBatch"/> objects (D9: more is a 400).</summary>
     public static IReadOnlyList<IReadOnlyList<ImportObject>> Batches(IReadOnlyList<ImportObject> objects) =>

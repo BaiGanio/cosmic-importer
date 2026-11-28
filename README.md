@@ -254,8 +254,8 @@ found by the search "M40". Click **☆ mark: other object** on its card, on any 
   Click an image to read it.
 - You do not pick them. **Approve** saves both in `out/manifest.json`. A mark saves the image text
   in `docs/marked.json`.
-- `send` sends the object description. The image text stays in the manifest: the brief's image
-  shape has no field for it (a change request to BGAPI is needed first).
+- `send` sends both: the object description, and the image text as the image `description`
+  (max 4000 characters; a longer text is cut).
 
 ### 5c. Approve an object: the official set
 

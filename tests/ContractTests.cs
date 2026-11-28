@@ -58,7 +58,7 @@ public class ContractTests
 
     [Fact]
     public void A_payload_with_every_field_passes_the_schema() =>
-        Assert.All(Bodies(Full, M("messier-31", "barred spiral galaxy", I("a"), I("b"))), b => Assert.Empty(Errors(b)));
+        Assert.All(Bodies(Full, M("messier-31", "barred spiral galaxy", I("a") with { Description = new string('x', 5000) }, I("b") with { Description = "Page text." })), b => Assert.Empty(Errors(b)));
 
     [Fact]
     public void A_payload_with_only_the_required_fields_passes_the_schema() =>

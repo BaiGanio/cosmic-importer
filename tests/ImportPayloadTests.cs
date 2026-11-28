@@ -35,6 +35,26 @@ public class ImportPayloadTests
     }
 
     [Fact]
+    public void Each_image_takes_the_text_of_its_page()
+    {
+        var r = ImportPayload.Build([Fact("messier-31")], M(("messier-31", [I("a") with { Description = " Page text of a. " }, I("b") with { Description = " " }])));
+        Assert.Equal(["Page text of a.", null], Assert.Single(r.Objects).Images.Select(i => i.Description));
+    }
+
+    [Fact]
+    public void A_page_text_with_html_becomes_plain_text() =>
+        Assert.Equal("Read the NASA policy.\nFollow us on Twitter & more, 5 < 10",
+            ImportPayload.ImageDescription("""Read the &lt;b&gt;NASA&lt;/b&gt; <b><a href="http://www.nasa.gov/x.html" rel="nofollow">policy.</a></b><br/>Follow us on <a href="http://t.co">Twitter</a> &amp; more, 5 &lt; 10"""));
+
+    [Fact]
+    public void A_page_text_longer_than_4000_is_cut()
+    {
+        var d = ImportPayload.ImageDescription(new string('x', 5000))!;
+        Assert.Equal((4000, '…'), (d.Length, d[^1]));
+        Assert.Equal(new string('y', 4000), ImportPayload.ImageDescription(new string('y', 4000)));
+    }
+
+    [Fact]
     public void An_object_that_is_not_approved_is_not_sent() =>
         Assert.Equal(["messier-31"], ImportPayload.Build([Fact("messier-31"), Fact("messier-42")], M(("messier-31", [I("a")]))).Objects.Select(o => o.Slug));
 
