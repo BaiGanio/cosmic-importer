@@ -22,8 +22,10 @@ downloads/ ──(1) facts──> out/messier.json ──(2) find images──> 
                                                     │
                               (4) ask the model ────┤──> out/agent/<model>/ (one answer per image)
                                                     │
-                                 (5) you check ─────┤──> docs/picks.json
+                                 (5) you check ─────┤──> docs/picks.json (your choices)
                                     2 pages: code filter + model
+                                                    │
+                               (5c) you approve ────┤──> out/manifest.json (the official set)
                                                     │
                                      (6) send ──────┘──> BGAPI
 ```
@@ -230,13 +232,47 @@ It starts 2 pages. Stop them with Ctrl+C.
   answered. Run the agent again.
 - The page reads the answers when it loads. So you can run the agent and reload the page.
 
+### 5c. Approve an object: the official set
+
+Each object has an **Approve** button, on both pages. It writes the final images of that object
+to `out/manifest.json`, in full: url, thumbnail, credit, license, page.
+
+- The final images = what the code kept, minus your drops and your agreed model drops.
+- On the code filter page, **Approve** saves your choices first.
+- No run changes this file. `build-candidates` and `agent` do not touch it. Only **Approve**
+  and **Unapprove** do.
+- **Approve again** replaces only that object. **Unapprove** takes it out.
+- The bar over each object tells you the state:
+  - "Not approved yet."
+  - "Approved ...: N images in the official file."
+  - "... your choices changed since ... Approve again to update."
+- `send` (step 6) sends only the approved objects.
+
+Look at the official file:
+
+```sh
+jq -r '.objects | to_entries[] | "\(.key)  approved \(.value.approvedOn)  \(.value.images | length) images"' out/manifest.json
+```
+
 ### Good to know
 
 - Both pages read `out/image-candidates.json` when `review` starts. So after step 3, stop
-  `review` and start it again.
-- Reload the code filter page before you click **Save** there. That **Save** writes the whole
-  file, from what the page loaded.
-- Your choices stay when you run step 3 again.
+  `review` and start it again. After an `agent` run, a reload of the model page is enough.
+- When you come back to a page, it reads the saved choices again. The code filter page does not
+  do this when it has unsaved changes. Then it tells you.
+- Your choices (`docs/picks.json`) and the official set (`out/manifest.json`) stay when you
+  run step 3 or step 4 again.
+
+### One object at a time
+
+`build-candidates` writes only the objects you give it. So run it for all objects (it is
+offline and takes 2 seconds). Run only the slow `agent` one object at a time:
+
+```sh
+dotnet run --project src -- build-candidates      # all 6 objects, once
+dotnet run --project src -- agent messier-102     # then messier-40, messier-13, ...
+dotnet run --project src -- review                # check, agree, Approve
+```
 
 ## Step 6: send to BGAPI
 
@@ -246,8 +282,13 @@ First, a dry run. It sends nothing:
 dotnet run --project src -- send --dry-run
 ```
 
-It writes `out/import.json`: the facts, plus the final images (kept, minus what you dropped or
-agreed to drop, plus what you brought back). Objects with no image are skipped.
+It reads only `out/manifest.json` (step 5c), plus the facts from `out/messier.json`.
+It writes `out/import.json`: the approved objects with their approved images.
+Objects that are not approved are not sent.
+
+```sh
+jq -r '.objects[] | "\(.slug)  \(.images | length) images"' out/import.json
+```
 
 The real send:
 
@@ -271,7 +312,7 @@ dotnet run --project src -- measure-search   $L   # 2 search (web)
 dotnet run --project src -- fetch-details    $L   # 2 pages (web)
 dotnet run --project src -- build-candidates $L   # 3 filter
 dotnet run --project src -- agent            $L   # 4 model (Ollama, hours)
-dotnet run --project src -- review                # 5 http://localhost:5199 and /model
+dotnet run --project src -- review                # 5 http://localhost:5199 and /model, then Approve
 dotnet run --project src -- send --dry-run        # 6 check, then without --dry-run
 ```
 
@@ -285,6 +326,7 @@ dotnet run --project src -- send --dry-run        # 6 check, then without --dry-
 | `Could not find file ... image-candidates.json` | run step 3 |
 | Agent: `HttpRequestException` for each image | Ollama does not run. Do step 4a |
 | Review page: "address already in use" | another `review` runs. Stop it |
+| `Nothing approved yet` in step 6 | approve objects on a review page (step 5c) |
 | An object has 0 images in step 3 | step 2 did not run for it. Look at "Searches not on disk" in `docs/images-report.md` |
 
 ## Not in git

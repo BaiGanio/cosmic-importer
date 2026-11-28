@@ -6,7 +6,7 @@ using BGAPI.Cosmic.Importer.Rules;
 namespace BGAPI.Cosmic.Importer;
 
 /// <summary>
-/// X01 stage 5: sends the objects with images to BGAPI. Builds out/import.json (always), gets a token for
+/// X01 stage 5: sends the approved objects (out/manifest.json) to BGAPI. Builds out/import.json (always), gets a token for
 /// the client cosmic-importer (client credentials), and POSTs each batch to /api/cosmic/import. The answers
 /// go to out/send-result.json. No tests for the HTTP part (D24); the join is ImportPayload.
 /// Run: dotnet run --project src -- send [--dry-run] [--api URL] [--token-url URL]
@@ -29,14 +29,16 @@ public static class Send
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var outDir = Path.Combine(importer, "out");
         var facts = JsonSerializer.Deserialize<FactsFile>(await File.ReadAllTextAsync(Path.Combine(outDir, "messier.json")), read)!.Objects;
-        var candidates = JsonSerializer.Deserialize<BuildCandidates.CandidatesFile>(
-            await File.ReadAllTextAsync(Path.Combine(outDir, "image-candidates.json")), read)!;
-        var picksFile = Path.Combine(docs, "picks.json");
-        var picks = File.Exists(picksFile)
-            ? JsonSerializer.Deserialize<ReviewServer.PicksFile>(await File.ReadAllTextAsync(picksFile), read)!.Objects
-            : new Dictionary<string, ReviewServer.Choices>();
+        var manifestFile = Path.Combine(outDir, "manifest.json");
+        if (!File.Exists(manifestFile))
+        {
+            Console.WriteLine("Nothing approved yet: out/manifest.json does not exist. Approve objects on the review page.");
+            return 1;
+        }
+        var manifest = JsonSerializer.Deserialize<ManifestFile>(await File.ReadAllTextAsync(manifestFile), read)!;
+        Console.WriteLine($"Approved objects in out/manifest.json: {manifest.Objects.Count} ({string.Join(", ", manifest.Objects.Keys.Order(StringComparer.Ordinal))})");
 
-        var payload = ImportPayload.Build(facts, candidates, picks);
+        var payload = ImportPayload.Build(facts, manifest);
         var importFile = Path.Combine(outDir, "import.json");
         await File.WriteAllTextAsync(importFile, JsonSerializer.Serialize(new { objects = payload.Objects }, BuildCandidates.Json) + "\n");
         Console.WriteLine($"Objects with images: {payload.Objects.Count}, images: {payload.Objects.Sum(o => o.Images.Count)}; written: {importFile}");

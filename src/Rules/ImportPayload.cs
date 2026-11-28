@@ -23,10 +23,9 @@ public sealed record ImportObject
 }
 
 /// <summary>
-/// X01 stage 5: joins the facts (out/messier.json) with the images (out/image-candidates.json) and the
-/// human choices (docs/picks.json). The images of an object = kept - drop + keep (D57),
-/// in the kept order, the brought-back ones last. Every image goes in, no limit (D60).
-/// An object with no image is not sent (the brief rejects it) and is listed in Skipped.
+/// X01 stage 5: joins the facts (out/messier.json) with the approved images (out/manifest.json). Only approved
+/// objects go in, with every approved image (D60), in the approved order. An object with no image is not sent
+/// (the brief rejects it) and is listed in Skipped.
 /// </summary>
 public static class ImportPayload
 {
@@ -34,35 +33,21 @@ public static class ImportPayload
 
     public sealed record Result(IReadOnlyList<ImportObject> Objects, IReadOnlyList<string> Skipped);
 
-    public static Result Build(IReadOnlyList<CosmicObject> facts, BuildCandidates.CandidatesFile candidates,
-        IReadOnlyDictionary<string, ReviewServer.Choices> picks)
+    public static Result Build(IReadOnlyList<CosmicObject> facts, ManifestFile manifest)
     {
         var bySlug = facts.ToDictionary(f => f.Slug, StringComparer.Ordinal);
         var objects = new List<ImportObject>();
         var skipped = new List<string>();
-        foreach (var o in candidates.Objects)
+        foreach (var (slug, approved) in manifest.Objects.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            if (!bySlug.TryGetValue(o.Slug, out var f)) { skipped.Add($"{o.Slug}: not in messier.json"); continue; }
-            picks.TryGetValue(o.Slug, out var choice);
-            var drop = (choice?.Drop ?? []).Select(p => (p.Source, p.Id)).ToHashSet();
-            var keep = (choice?.Keep ?? []).Select(p => (p.Source, p.Id)).ToHashSet();
-
-            var images = o.Candidates
-                .Where(c => !drop.Contains((c.Source, c.SourceId)) && c.Url is not null && c.ThumbUrl is not null)
-                .Select(c => new ImportImage(c.Url!, c.ThumbUrl!, c.Credit, c.License, c.SourcePage))
-                .ToList();
-            foreach (var d in o.Dropped.Where(d => keep.Contains((d.Source, d.SourceId))))
-            {
-                // A dropped image carries no license, so a brought-back image cannot be sent yet.
-                skipped.Add($"{o.Slug}: brought-back image {d.Source} {d.SourceId} not sent (a dropped image has no license)");
-            }
-
-            if (images.Count == 0) { skipped.Add($"{o.Slug}: no image"); continue; }
+            if (!bySlug.TryGetValue(slug, out var f)) { skipped.Add($"{slug}: not in messier.json"); continue; }
+            if (approved.Images.Count == 0) { skipped.Add($"{slug}: no image"); continue; }
             objects.Add(new ImportObject
             {
                 Slug = f.Slug, Name = f.Name, Aliases = f.Aliases, Category = f.Category, Subcategory = f.Subcategory,
                 Constellation = f.Constellation, Ra = f.Ra, Dec = f.Dec, DistanceLy = f.DistanceLy,
-                Magnitude = f.Magnitude, Discovered = f.Discovered, Facts = f.Facts, Images = images, Sources = f.Sources,
+                Magnitude = f.Magnitude, Discovered = f.Discovered, Facts = f.Facts, Sources = f.Sources,
+                Images = approved.Images.Select(i => new ImportImage(i.Url, i.ThumbUrl, i.Credit, i.License, i.SourcePage)).ToList(),
             });
         }
         return new Result(objects, skipped);

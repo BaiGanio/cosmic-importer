@@ -8,6 +8,9 @@ nav{display:flex;gap:4px}nav a{color:#8cf;text-decoration:none;padding:6px 12px;
 header button.tab.on{background:#4a7;color:#fff}
 header a{color:#8cf}
 #status{color:#9c9}#status.err{color:#f88}
+.approve{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
+.approve button{padding:4px 10px;cursor:pointer}
+.approve .ok{color:#7d7}.approve .warn{color:#fc6}.approve .none{color:#999}
 .note{margin:8px 16px 0;color:#999;font-size:13px}
 main{padding:8px 16px}
 .objhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:24px 0 4px}
@@ -42,7 +45,7 @@ Reload the code filter page before you save there.</p>
 <div id="overlay"><img id="big" alt=""><div id="info"></div></div>
 <script>
 (function(){
-var data=null, tab='drop';
+var data=null, tab='drop', approval={};
 var main=document.getElementById('main'), status=document.getElementById('status');
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function safe(u){return (typeof u==='string'&&/^https:\/\//.test(u))?u:'about:blank';}
@@ -91,6 +94,7 @@ function render(){
       u.addEventListener('click',function(){agree(o.slug,agreed,false);});h.appendChild(u);
     }
     main.appendChild(h);
+    main.appendChild(approveBar(o));
     main.appendChild(el('div','sum','Code kept '+o.cards.length+'. Model dropped '+drops.length+' (you agreed '+agreed.length+
       '), model kept '+keeps.length+', not checked yet '+none.length+'.'));
     var list=tab==='drop'?drops:keeps, g=el('div','grid');main.appendChild(g);
@@ -102,13 +106,35 @@ function render(){
   document.getElementById('count').textContent='You agreed '+t.agreed+' of '+t.drop+'. Not checked yet: '+t.none+'.'+(t.old?' Old rules: '+t.old+'.':'');
   window.scrollTo(0,y);
 }
+function approveBar(o,before){
+  var a=approval[o.slug]||{}, bar=el('div','approve'), txt, cls;
+  if(!a.approvedOn){cls='none';txt='Not approved yet. Final set now: '+a.finalCount+' images.';}
+  else if(a.same){cls='ok';txt='Approved '+a.approvedOn+': '+a.approvedCount+' images in the official file.';}
+  else{cls='warn';txt='Approved '+a.approvedOn+' with '+a.approvedCount+' images, but your choices changed since (now '+a.finalCount+'). Approve again to update.';}
+  if(a.notSent&&a.notSent.length)txt+=' Not sendable: '+a.notSent.length+' ('+a.notSent.join('; ')+').';
+  bar.appendChild(el('span',cls,txt));
+  var b=el('button',null,a.approvedOn?'Approve again':'Approve '+o.slug);
+  b.addEventListener('click',function(){approve(o.slug,true,before);});bar.appendChild(b);
+  if(a.approvedOn){var u=el('button',null,'Unapprove');u.addEventListener('click',function(){if(confirm('Take '+o.slug+' out of the official file?'))approve(o.slug,false);});bar.appendChild(u);}
+  return bar;
+}
+function loadApproval(){return fetch('/approval').then(function(r){return r.json();}).then(function(a){approval=a;});}
+function approve(slug,on,before){
+  var st=document.getElementById('status');st.className='';st.textContent='approving...';
+  (before?before():Promise.resolve())
+  .then(function(){return fetch('/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug,approve:on})});})
+  .then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t);st.textContent=t;});})
+  .then(loadApproval).then(render)
+  .catch(function(e){st.className='err';st.textContent='error: '+e.message;});
+}
 function agree(slug,cards,on,done){
   status.className='';status.textContent='saving...';
   fetch('/model/agree',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({slug:slug,agree:on,images:cards.map(function(c){return {source:c.image.source,id:c.image.sourceId};})})})
   .then(function(r){return r.text().then(function(txt){
     if(!r.ok)throw new Error(txt);
-    cards.forEach(function(c){c.dropped=on;});status.textContent='saved: '+txt;render();if(done)done(true);
+    cards.forEach(function(c){c.dropped=on;});status.textContent='saved: '+txt;
+    return loadApproval().then(function(){render();if(done)done(true);});
   });})
   .catch(function(e){status.className='err';status.textContent='error: '+e.message;if(done)done(false);});
 }
@@ -139,8 +165,13 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')overlay.clas
 function setTab(x){tab=x;document.getElementById('tabDrop').className='tab'+(x==='drop'?' on':'');document.getElementById('tabKeep').className='tab'+(x==='keep'?' on':'');render();window.scrollTo(0,0);}
 document.getElementById('tabDrop').addEventListener('click',function(){setTab('drop');});
 document.getElementById('tabKeep').addEventListener('click',function(){setTab('keep');});
-fetch('/model/data').then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t);});return r.json();}).then(function(d){
-  data=d;document.getElementById('model').textContent='model '+d.model;render();
-}).catch(function(e){main.textContent='Could not load: '+e.message;});
+function load(){
+  return fetch('/model/data').then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t);});return r.json();}).then(function(d){
+    data=d;approval=d.approval||{};document.getElementById('model').textContent='model '+d.model;render();
+  });
+}
+// Back from the code filter page (or after an agent run): read everything again.
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&data)load().catch(function(){});});
+load().catch(function(e){main.textContent='Could not load: '+e.message;});
 })();
 </script></body></html>

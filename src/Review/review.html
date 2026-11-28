@@ -6,7 +6,10 @@ header{position:sticky;top:0;background:#222;padding:10px 16px;display:flex;gap:
 header button{font-size:15px;padding:6px 14px;cursor:pointer}
 nav{display:flex;gap:4px}nav a{color:#8cf;text-decoration:none;padding:6px 12px;border-radius:3px;border:1px solid #444}nav a.on{background:#357;color:#fff;border-color:#357}
 header button.tab.on{background:#4a7;color:#fff}
-#status{color:#9c9}
+#status{color:#9c9}#status.err{color:#f88}
+.approve{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
+.approve button{padding:4px 10px;cursor:pointer}
+.approve .ok{color:#7d7}.approve .warn{color:#fc6}.approve .none{color:#999}
 main{padding:8px 16px}
 h2{margin:24px 0 4px;font-size:18px}
 .sum{color:#999;font-size:13px;margin-bottom:8px}
@@ -34,7 +37,7 @@ h2{margin:24px 0 4px;font-size:18px}
 <div id="overlay"><img id="big" alt=""><div id="info"></div></div>
 <script>
 (function(){
-var data=null, drop={}, keep={}, tab='kept';
+var data=null, drop={}, keep={}, tab='kept', approval={}, dirty=false;
 var main=document.getElementById('main');
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function key(c){return c.source+'|'+c.sourceId;}
@@ -58,24 +61,47 @@ function card(o,c,isKept){
   meta.appendChild(el('div',null,c.source+' '+c.sourceId+(c.type?' ('+c.type+')':'')));
   meta.appendChild(el('div',null,c.title));d.appendChild(meta);
   var lab=el('label');var cb=el('input');cb.type='checkbox';cb.checked=inSet;
-  cb.addEventListener('change',function(){if(isKept)set(drop,o.slug,c,!cb.checked);else set(keep,o.slug,c,cb.checked);d.className='card '+(cb.checked?'in':'out');count();summary(o);});
+  cb.addEventListener('change',function(){dirty=true;if(isKept)set(drop,o.slug,c,!cb.checked);else set(keep,o.slug,c,cb.checked);d.className='card '+(cb.checked?'in':'out');count();summary(o);});
   lab.appendChild(cb);lab.appendChild(document.createTextNode(isKept?' keep':' bring back'));d.appendChild(lab);
   return d;
 }
 var sums={};
 function summary(o){if(sums[o.slug])sums[o.slug].textContent='kept by rules: '+o.candidates.length+', dropped by rules: '+o.dropped.length+', in the final set: '+finalCount(o);}
 function render(){
-  main.textContent='';sums={};var namedOnly=document.getElementById('namedOnly').checked;
+  var y=window.scrollY;main.textContent='';sums={};var namedOnly=document.getElementById('namedOnly').checked;
   data.objects.forEach(function(o){
     main.appendChild(el('h2',null,o.slug+': '+(o.name||'')));
     var s=el('div','sum');sums[o.slug]=s;main.appendChild(s);summary(o);
+    main.appendChild(approveBar(o,doSave));
     var g=el('div','grid');main.appendChild(g);
     var list=tab==='kept'?o.candidates:o.dropped;
     if(list.length===0)g.appendChild(el('div','sum','none'));
     list.forEach(function(c){if(tab==='kept'&&namedOnly&&!c.named)return;g.appendChild(card(o,c,tab==='kept'));});
   });
-  count();
+  count();window.scrollTo(0,y);
 }
+function approveBar(o,before){
+  var a=approval[o.slug]||{}, bar=el('div','approve'), txt, cls;
+  if(!a.approvedOn){cls='none';txt='Not approved yet. Final set now: '+a.finalCount+' images.';}
+  else if(a.same){cls='ok';txt='Approved '+a.approvedOn+': '+a.approvedCount+' images in the official file.';}
+  else{cls='warn';txt='Approved '+a.approvedOn+' with '+a.approvedCount+' images, but your choices changed since (now '+a.finalCount+'). Approve again to update.';}
+  if(a.notSent&&a.notSent.length)txt+=' Not sendable: '+a.notSent.length+' ('+a.notSent.join('; ')+').';
+  bar.appendChild(el('span',cls,txt));
+  var b=el('button',null,a.approvedOn?'Approve again':'Approve '+o.slug);
+  b.addEventListener('click',function(){approve(o.slug,true,before);});bar.appendChild(b);
+  if(a.approvedOn){var u=el('button',null,'Unapprove');u.addEventListener('click',function(){if(confirm('Take '+o.slug+' out of the official file?'))approve(o.slug,false);});bar.appendChild(u);}
+  return bar;
+}
+function loadApproval(){return fetch('/approval').then(function(r){return r.json();}).then(function(a){approval=a;});}
+function approve(slug,on,before){
+  var st=document.getElementById('status');st.className='';st.textContent='approving...';
+  (before?before():Promise.resolve())
+  .then(function(){return fetch('/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug,approve:on})});})
+  .then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t);st.textContent=t;});})
+  .then(loadApproval).then(render)
+  .catch(function(e){st.className='err';st.textContent='error: '+e.message;});
+}
+
 var overlay=document.getElementById('overlay');
 function show(o,c,isKept){
   document.getElementById('big').src=safe(bigOf(c));
@@ -98,18 +124,29 @@ function setTab(t){tab=t;document.getElementById('tabKept').className='tab'+(t==
 document.getElementById('tabKept').addEventListener('click',function(){setTab('kept');});
 document.getElementById('tabDropped').addEventListener('click',function(){setTab('dropped');});
 function pairs(m,slug){return Object.keys(m[slug]||{}).map(function(k){var i=k.indexOf('|');return {source:k.slice(0,i),id:k.slice(i+1)};});}
-document.getElementById('save').addEventListener('click',function(){
+function doSave(){
   var out={};
   data.objects.forEach(function(o){var d=pairs(drop,o.slug),k=pairs(keep,o.slug);if(d.length||k.length)out[o.slug]={drop:d,keep:k};});
-  var st=document.getElementById('status');st.textContent='saving...';
-  fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({objects:out})})
-    .then(function(r){return r.text().then(function(t){st.textContent=r.ok?('saved: '+t):('error: '+t);});})
-    .catch(function(e){st.textContent='error: '+e;});
+  var st=document.getElementById('status');st.className='';st.textContent='saving...';
+  return fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({objects:out})})
+    .then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t);dirty=false;st.textContent='saved: '+t;});});
+}
+document.getElementById('save').addEventListener('click',function(){
+  doSave().then(loadApproval).then(render).catch(function(e){var st=document.getElementById('status');st.className='err';st.textContent='error: '+e.message;});
 });
-fetch('/data').then(function(r){return r.json();}).then(function(d){
-  data=d;var p=d.picks||{};
-  Object.keys(p).forEach(function(s){(p[s].drop||[]).forEach(function(x){drop[s]=drop[s]||{};drop[s][x.source+'|'+x.id]=true;});(p[s].keep||[]).forEach(function(x){keep[s]=keep[s]||{};keep[s][x.source+'|'+x.id]=true;});});
-  render();
-}).catch(function(e){main.textContent='Could not load: '+e;});
+function load(){
+  return fetch('/data').then(function(r){return r.json();}).then(function(d){
+    data=d;approval=d.approval||{};drop={};keep={};var p=d.picks||{};
+    Object.keys(p).forEach(function(s){(p[s].drop||[]).forEach(function(x){drop[s]=drop[s]||{};drop[s][x.source+'|'+x.id]=true;});(p[s].keep||[]).forEach(function(x){keep[s]=keep[s]||{};keep[s][x.source+'|'+x.id]=true;});});
+    render();
+  });
+}
+// Back from the model page: read the saved choices again, so an agree made there is not lost by a Save here.
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState!=='visible'||!data)return;
+  if(dirty){var st=document.getElementById('status');st.className='err';st.textContent='You have unsaved changes here. Save them, or reload the page to see changes from the model page.';return;}
+  load();
+});
+load().catch(function(e){main.textContent='Could not load: '+e;});
 })();
 </script></body></html>

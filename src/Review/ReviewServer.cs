@@ -24,6 +24,7 @@ public static class ReviewServer
     public sealed record PicksFile(string SavedOn, Dictionary<string, Choices> Objects);
     private sealed record SaveBody(Dictionary<string, Choices>? Objects);
     private sealed record AgreeBody(string? Slug, List<Pick>? Images, bool Agree);
+    private sealed record ApproveBody(string? Slug, bool Approve);
 
     public static async Task<int> RunAsync(string importer, string docs, string[] args)
     {
@@ -33,6 +34,7 @@ public static class ReviewServer
         var downloads = Path.Combine(importer, "downloads");
         var candidatesFile = Path.Combine(importer, "out", "image-candidates.json");
         var picksFile = Path.Combine(docs, "picks.json");
+        var manifestFile = Path.Combine(importer, "out", "manifest.json");
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var candidates = JsonSerializer.Deserialize<BuildCandidates.CandidatesFile>(await File.ReadAllTextAsync(candidatesFile), read)!;
         var kept = candidates.Objects.ToDictionary(o => o.Slug, o => o.Candidates.Select(c => (c.Source, c.SourceId)).ToHashSet());
@@ -45,7 +47,8 @@ public static class ReviewServer
         listener.Start();
         Console.WriteLine($"Code filter page: {Prefix}");
         Console.WriteLine($"Model page:       {Prefix}model  (model {model}, answers in out/agent/{model.Replace(':', '_')}/)");
-        Console.WriteLine($"Picks: {picksFile}  (Ctrl+C to stop)");
+        Console.WriteLine($"Picks: {picksFile}");
+        Console.WriteLine($"Official file (Approve writes it, send reads it): {manifestFile}  (Ctrl+C to stop)");
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); listener.Stop(); };
 
@@ -75,7 +78,27 @@ public static class ReviewServer
             {
                 var picks = await ReadPicksAsync();
                 await SendAsync(ctx, 200, "application/json",
-                    JsonSerializer.Serialize(new { objects = candidates.Objects, picks }, BuildCandidates.Json));
+                    JsonSerializer.Serialize(new { objects = candidates.Objects, picks, approval = await ApprovalAsync() }, BuildCandidates.Json));
+            }
+            else if (ctx.Request.HttpMethod == "GET" && path == "/approval")
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(await ApprovalAsync(), BuildCandidates.Json));
+            else if (ctx.Request.HttpMethod == "POST" && path == "/approve")
+            {
+                if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
+                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                var body = JsonSerializer.Deserialize<ApproveBody>(await reader.ReadToEndAsync(), read);
+                var o = candidates.Objects.FirstOrDefault(x => x.Slug == body?.Slug);
+                if (o is null) { await SendAsync(ctx, 400, "text/plain", $"unknown object {body?.Slug}"); return; }
+                var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                // The final set from the saved choices, written in full: a new run of build-candidates or agent cannot change it.
+                var final = Manifest.FinalSet(o, (await ReadPicksAsync()).GetValueOrDefault(o.Slug));
+                var next = Manifest.Set(await ReadManifestAsync(), o.Slug, body!.Approve ? new ManifestObject(now, final.Images) : null);
+                Directory.CreateDirectory(Path.GetDirectoryName(manifestFile)!);
+                await File.WriteAllTextAsync(manifestFile, JsonSerializer.Serialize(new ManifestFile(now, next), BuildCandidates.Json) + "\n");
+                await SendAsync(ctx, 200, "text/plain", body.Approve
+                    ? $"approved {o.Slug}: {final.Images.Count} images in out/manifest.json" + (final.NotSent.Count > 0 ? $"; not sendable: {final.NotSent.Count}" : "")
+                    : $"{o.Slug} taken out of out/manifest.json");
+                Console.WriteLine($"Saved {manifestFile}");
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/model")
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", modelHtml);
@@ -102,7 +125,7 @@ public static class ReviewServer
                         };
                     }).ToList(),
                 }).ToList();
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects }, BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects, approval = await ApprovalAsync() }, BuildCandidates.Json));
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/model/agree")
             {
@@ -150,6 +173,31 @@ public static class ReviewServer
                 Console.WriteLine($"Saved {picksFile}");
             }
             else await SendAsync(ctx, 404, "text/plain", "not found");
+        }
+
+        async Task<Dictionary<string, ManifestObject>> ReadManifestAsync() =>
+            File.Exists(manifestFile)
+                ? JsonSerializer.Deserialize<ManifestFile>(await File.ReadAllTextAsync(manifestFile), read)!.Objects
+                : new Dictionary<string, ManifestObject>();
+
+        // Per object: the final set now (from the saved choices), and what the official file holds.
+        async Task<Dictionary<string, object>> ApprovalAsync()
+        {
+            var picks = await ReadPicksAsync();
+            var approved = await ReadManifestAsync();
+            return candidates.Objects.ToDictionary(o => o.Slug, o =>
+            {
+                var final = Manifest.FinalSet(o, picks.GetValueOrDefault(o.Slug));
+                approved.TryGetValue(o.Slug, out var a);
+                return (object)new
+                {
+                    FinalCount = final.Images.Count,
+                    final.NotSent,
+                    ApprovedOn = a?.ApprovedOn,
+                    ApprovedCount = a?.Images.Count,
+                    Same = a is not null && Manifest.Same(a.Images, final.Images),
+                };
+            });
         }
 
         async Task<Dictionary<string, Choices>> ReadPicksAsync() =>

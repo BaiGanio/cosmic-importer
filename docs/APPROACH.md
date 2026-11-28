@@ -55,6 +55,8 @@ Known facts (2026-11-24):
 
 Decided on 2026-11-28:
 - **A model drop counts only when the human agrees** on the model page (`review`, then `/model`).
+- **The official set is `out/manifest.json`** (stage 4). Only the "Approve" button of an object writes it,
+  with the final images in full. No run changes it. `send` reads only this file. It is not in git.
 
 **Open (2026-11-28): images whose page names only other objects.** Example: "Seyfert's Sextet,
 NGC 6027", found by the search "M40". On the 6 sample objects: 230 of the 516 kept images.
