@@ -1,6 +1,6 @@
 # Brief: Cosmic Origins on BGAPI (cosmic-importer)
 
-> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#6). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
+> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#5, #6). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
 > To change it, open an issue in `BaiGanio/baiganio-platform` (template "Change request").
 > Master plan: baiganio-platform `plans/cosmic-origins/README.md` (private).
 > This brief has all you need. You do not need the platform repo.
@@ -89,6 +89,8 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
 - Image `description`: optional, plain text (no HTML), as the image page gives it. Max 4000 characters.
 - Units are in the field name (`distanceLy`). Values special to one catalog go in `facts`.
 - `updatedAt` is set by BGAPI. It is ignored on import.
+
+The machine-readable contract is `cosmic.schema.json` (copied next to this brief). The example and the rules above must match it. Each repo has a test that checks its code against it. Here: a test that every payload the importer builds passes the schema.
 
 ## Rules
 
