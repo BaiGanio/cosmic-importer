@@ -1,6 +1,6 @@
 namespace BGAPI.Cosmic.Importer.Tests;
 
-/// <summary>X01 stage 5: the import body = facts + the approved images of out/manifest.json, all of them (D60).</summary>
+/// <summary>X01 stage 5: the import body = facts + the approved images, all of them (D60).</summary>
 public class ImportPayloadTests
 {
     private static CosmicObject Fact(string slug) => new()

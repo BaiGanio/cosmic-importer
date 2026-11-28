@@ -6,7 +6,7 @@ using BGAPI.Cosmic.Importer.Rules;
 namespace BGAPI.Cosmic.Importer;
 
 /// <summary>
-/// X01 stage 5: sends the approved objects (out/manifest.json) to BGAPI. Builds out/import.json (always), gets a token for
+/// X01 stage 5: sends the approved objects (the approvals in data/cosmic.db) to BGAPI. Builds out/import.json (always), gets a token for
 /// the client cosmic-importer (client credentials), and POSTs each batch to /api/cosmic/import. The answers
 /// go to out/send-result.json. No tests for the HTTP part (D24); the join is ImportPayload.
 /// Run: dotnet run --project src -- send [--dry-run] [--api URL] [--token-url URL]
@@ -29,14 +29,15 @@ public static class Send
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var outDir = Path.Combine(importer, "out");
         var facts = JsonSerializer.Deserialize<FactsFile>(await File.ReadAllTextAsync(Path.Combine(outDir, "messier.json")), read)!.Objects;
-        var manifestFile = Path.Combine(outDir, "manifest.json");
-        if (!File.Exists(manifestFile))
+        Dictionary<string, ManifestObject> approved;
+        using (var db = Store.Db.Open(importer)) approved = db.Approvals();
+        if (approved.Count == 0)
         {
-            Console.WriteLine("Nothing approved yet: out/manifest.json does not exist. Approve objects on the review page.");
+            Console.WriteLine("Nothing approved yet. Approve objects on the review page.");
             return 1;
         }
-        var manifest = JsonSerializer.Deserialize<ManifestFile>(await File.ReadAllTextAsync(manifestFile), read)!;
-        Console.WriteLine($"Approved objects in out/manifest.json: {manifest.Objects.Count} ({string.Join(", ", manifest.Objects.Keys.Order(StringComparer.Ordinal))})");
+        var manifest = new ManifestFile(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), approved);
+        Console.WriteLine($"Approved objects: {manifest.Objects.Count} ({string.Join(", ", manifest.Objects.Keys.Order(StringComparer.Ordinal))})");
 
         var payload = ImportPayload.Build(facts, manifest);
         var importFile = Path.Combine(outDir, "import.json");

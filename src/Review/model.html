@@ -41,8 +41,8 @@ main{padding:8px 16px}
 <button class="tab on" id="tabDrop">Model dropped</button><button class="tab" id="tabKeep">Model kept</button>
 <span id="count"></span><span id="status"></span></header>
 <p class="note">The model checks only the images that the code kept. A model drop counts only when you agree.
-"Agree" saves at once to docs/picks.json, as a drop. No agree: the image stays kept, as the code decided.
-An R9 drop (another object) shows "other object" already on. Agree marks it in docs/marked.json too. Click the mark to turn that off.
+"Agree" saves at once, as a drop. No agree: the image stays kept, as the code decided.
+An R9 drop (another object) shows "other object" already on. Agree marks it too. Click the mark to turn that off.
 Reload the code filter page before you save there.</p>
 <main id="main">Loading...</main>
 <div id="overlay"><img id="big" alt=""><div id="info"></div></div>
@@ -113,7 +113,7 @@ function render(){
 var marked={};
 function setMarked(list){marked={};(list||[]).forEach(function(k){marked[k]=true;});}
 // R9: "the picture shows another object". A model drop with R9 is proposed as "other object": on until you turn it off.
-// Agree marks it in docs/marked.json; undo takes the mark out. noMark: the R9 cards you turned off (this page only).
+// Agree marks it; undo takes the mark out. noMark: the R9 cards you turned off (this page only).
 var noMark={};
 function key(slug,img){return slug+'|'+img.source+'|'+img.sourceId;}
 function isOther(c){return c.state==='drop'&&c.answer.broken.indexOf('R9')>=0;}

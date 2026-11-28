@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Review/review.html" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Review/model.html" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Review/marked.html" CopyToOutputDirectory="PreserveNewest" />

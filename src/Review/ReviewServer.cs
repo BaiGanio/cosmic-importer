@@ -2,17 +2,19 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using BGAPI.Cosmic.Importer.Rules;
+using BGAPI.Cosmic.Importer.Store;
 
 namespace BGAPI.Cosmic.Importer;
 
 /// <summary>
 /// X01 stage 3 to 4: a local review page (D52, D57). Tab "Kept": the ranked images the rules kept;
 /// untick to drop. Tab "Dropped": what a rule threw away, and why; tick to bring back. Save writes
-/// docs/picks.json: per slug, the human "drop" and "keep" (brought back) lists. The final set
+/// the picks in data/cosmic.db: per slug, the human "drop" and "keep" (brought back) lists. The final set
 /// of an object = its kept images - drop + keep, so a new ranking run keeps the human choices. Listens on http://localhost:5199/ only, until Ctrl+C. No tests (D24).
 /// The model page (/model): what the model said about each kept image, next to the code score. A model drop counts
-/// only when the human agrees; an agree is saved at once as a drop in docs/picks.json (ModelReview). An agree with an
-/// R9 drop (another object) also marks it "other object" in docs/marked.json, unless the human turned that off on the card.
+/// only when the human agrees; an agree is saved at once as a drop in the picks (ModelReview). An agree with an
+/// R9 drop (another object) also marks it "other object", unless the human turned that off on the card.
+/// All decisions go to data/cosmic.db (Db). When the server stops, it writes the backup docs/decisions.jsonl.
 /// Run: dotnet run --project src -- review [model]
 /// </summary>
 public static class ReviewServer
@@ -25,7 +27,6 @@ public static class ReviewServer
     {
         public bool IsEmpty => Drop.Count + Keep.Count == 0;
     }
-    public sealed record PicksFile(string SavedOn, Dictionary<string, Choices> Objects);
     private sealed record SaveBody(Dictionary<string, Choices>? Objects);
     /// <summary>Mark: some of Images to mark "other object" too (agree) or to unmark (undo). The model page sends the R9 drops.</summary>
     private sealed record AgreeBody(string? Slug, List<Pick>? Images, bool Agree, List<Pick>? Mark);
@@ -40,9 +41,8 @@ public static class ReviewServer
         var markedHtml = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Review", "marked.html"));
         var downloads = Path.Combine(importer, "downloads");
         var candidatesFile = Path.Combine(importer, "out", "image-candidates.json");
-        var picksFile = Path.Combine(docs, "picks.json");
-        var manifestFile = Path.Combine(importer, "out", "manifest.json");
-        var markedFile = Path.Combine(docs, "marked.json");
+        using var db = Db.Open(importer);
+        var dbFile = Db.FileIn(importer);
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var candidates = JsonSerializer.Deserialize<BuildCandidates.CandidatesFile>(await File.ReadAllTextAsync(candidatesFile), read)!;
         var kept = candidates.Objects.ToDictionary(o => o.Slug, o => o.Candidates.Select(c => (c.Source, c.SourceId)).ToHashSet());
@@ -55,9 +55,8 @@ public static class ReviewServer
         listener.Start();
         Console.WriteLine($"Code filter page: {Prefix}");
         Console.WriteLine($"Model page:       {Prefix}model  (model {model}, answers in out/agent/{model.Replace(':', '_')}/)");
-        Console.WriteLine($"Marked page:      {Prefix}marked  (images marked \"other object\", in {markedFile})");
-        Console.WriteLine($"Picks: {picksFile}");
-        Console.WriteLine($"Official file (Approve writes it, send reads it): {manifestFile}  (Ctrl+C to stop)");
+        Console.WriteLine($"Marked page:      {Prefix}marked  (images marked \"other object\")");
+        Console.WriteLine($"Your decisions (picks, marks, approvals; send reads the approvals): {dbFile}  (Ctrl+C to stop)");
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); listener.Stop(); };
 
@@ -76,6 +75,8 @@ public static class ReviewServer
                 catch (Exception) { ctx.Response.Abort(); }
             }
         }
+        var export = Db.ExportIn(importer);
+        Console.WriteLine($"Backup: {db.Export(export)} lines in {export}. Commit it.");
         return 0;
 
         async Task HandleAsync(HttpListenerContext ctx)
@@ -85,14 +86,14 @@ public static class ReviewServer
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", html);
             else if (ctx.Request.HttpMethod == "GET" && path == "/data")
             {
-                var picks = await ReadPicksAsync();
+                var picks = db.Picks();
                 await SendAsync(ctx, 200, "application/json",
-                    JsonSerializer.Serialize(new { objects = candidates.Objects, picks, approval = await ApprovalAsync(), marked = await MarkedKeysAsync() }, BuildCandidates.Json));
+                    JsonSerializer.Serialize(new { objects = candidates.Objects, picks, approval = Approval(), marked = MarkedKeys() }, BuildCandidates.Json));
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/marked")
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", markedHtml);
             else if (ctx.Request.HttpMethod == "GET" && path == "/marked/data")
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { images = await ReadMarkedAsync() }, BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { images = db.Marked() }, BuildCandidates.Json));
             else if (ctx.Request.HttpMethod == "POST" && path == "/mark")
             {
                 if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
@@ -103,12 +104,11 @@ public static class ReviewServer
                 MarkedImage? entry = null;
                 if (body.Mark && (entry = MarkEntry(slug, source, id)) is null)
                 { await SendAsync(ctx, 400, "text/plain", $"unknown image {source} {id} for {slug}"); return; }
-                var next = Marked.Set(await ReadMarkedAsync(), slug, source, id, entry);
-                await WriteMarkedAsync(next);
-                await SendAsync(ctx, 200, "text/plain", $"{(body.Mark ? "marked" : "unmarked")} {source} {id}: {next.Count} marked in docs/marked.json");
+                db.SetMarked(slug, source, id, entry);
+                await SendAsync(ctx, 200, "text/plain", $"{(body.Mark ? "marked" : "unmarked")} {source} {id}: {db.MarkedCount()} marked");
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/approval")
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(await ApprovalAsync(), BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(Approval(), BuildCandidates.Json));
             else if (ctx.Request.HttpMethod == "POST" && path == "/approve")
             {
                 if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
@@ -118,16 +118,14 @@ public static class ReviewServer
                 if (o is null) { await SendAsync(ctx, 400, "text/plain", $"unknown object {body?.Slug}"); return; }
                 var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
                 // The final set from the saved choices, written in full: a new run of build-candidates or agent cannot change it.
-                var final = Manifest.FinalSet(o, (await ReadPicksAsync()).GetValueOrDefault(o.Slug));
-                var next = Manifest.Set(await ReadManifestAsync(), o.Slug, body!.Approve
+                var final = Manifest.FinalSet(o, db.Picks().GetValueOrDefault(o.Slug));
+                db.SetApproval(o.Slug, body!.Approve
                     ? new ManifestObject(now, final.Images) { Description = facts[o.Slug].Description }
                     : null);
-                Directory.CreateDirectory(Path.GetDirectoryName(manifestFile)!);
-                await File.WriteAllTextAsync(manifestFile, JsonSerializer.Serialize(new ManifestFile(now, next), BuildCandidates.Json) + "\n");
                 await SendAsync(ctx, 200, "text/plain", body.Approve
-                    ? $"approved {o.Slug}: {final.Images.Count} images in out/manifest.json" + (final.NotSent.Count > 0 ? $"; not sendable: {final.NotSent.Count}" : "")
-                    : $"{o.Slug} taken out of out/manifest.json");
-                Console.WriteLine($"Saved {manifestFile}");
+                    ? $"approved {o.Slug}: {final.Images.Count} images in the official set" + (final.NotSent.Count > 0 ? $"; not sendable: {final.NotSent.Count}" : "")
+                    : $"{o.Slug} taken out of the official set");
+                Console.WriteLine($"{(body.Approve ? "Approved" : "Unapproved")} {o.Slug}");
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/model")
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", modelHtml);
@@ -136,7 +134,7 @@ public static class ReviewServer
                 // Read again on every load: the agent can run while the page is open, and the rules file can change.
                 var rules = await File.ReadAllTextAsync(Path.Combine(docs, "image-rules.md"));
                 var ruleIds = AgentCheck.RuleIds(rules);
-                var drops = (await ReadPicksAsync()).ToDictionary(p => p.Key, p => (p.Value.Drop ?? []).Select(x => (x.Source, x.Id)).ToHashSet());
+                var drops = db.Picks().ToDictionary(p => p.Key, p => (p.Value.Drop ?? []).Select(x => (x.Source, x.Id)).ToHashSet());
                 var objects = candidates.Objects.Select(o => new
                 {
                     o.Slug,
@@ -154,7 +152,7 @@ public static class ReviewServer
                         };
                     }).ToList(),
                 }).ToList();
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects, approval = await ApprovalAsync(), marked = await MarkedKeysAsync() }, BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects, approval = Approval(), marked = MarkedKeys() }, BuildCandidates.Json));
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/model/agree")
             {
@@ -169,22 +167,18 @@ public static class ReviewServer
                 var mark = (body.Mark ?? []).Distinct().ToList();
                 var badMark = mark.FirstOrDefault(p => !images.Contains(p));
                 if (badMark is not null) { await SendAsync(ctx, 400, "text/plain", $"mark {badMark.Source} {badMark.Id} is not in the images of this agree"); return; }
-                // Read the file again, so choices saved on the code filter page in the meantime stay.
-                var next = ModelReview.SetAgree(await ReadPicksAsync(), slug, images, body.Agree);
-                await File.WriteAllTextAsync(picksFile,
-                    JsonSerializer.Serialize(new PicksFile(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), next), BuildCandidates.Json) + "\n");
-                Console.WriteLine($"Saved {picksFile}");
+                // Read the picks again, so choices saved on the code filter page in the meantime stay. Only this object changes.
+                var next = ModelReview.SetAgree(db.Picks(), slug, images, body.Agree);
+                db.SetPicks(slug, next.GetValueOrDefault(slug));
                 var marks = "";
                 if (mark.Count > 0)
                 {
                     // Agree: the model says R9 (another object), and the human agrees, so it is marked too. Undo: the mark goes too.
-                    var all = await ReadMarkedAsync();
-                    foreach (var p in mark) all = Marked.Set(all, slug, p.Source, p.Id, body.Agree ? MarkEntry(slug, p.Source, p.Id) : null);
-                    await WriteMarkedAsync(all);
-                    marks = $" {(body.Agree ? "Marked" : "Unmarked")} \"other object\": {mark.Count} ({all.Count} in marked.json).";
+                    foreach (var p in mark) db.SetMarked(slug, p.Source, p.Id, body.Agree ? MarkEntry(slug, p.Source, p.Id) : null);
+                    marks = $" {(body.Agree ? "Marked" : "Unmarked")} \"other object\": {mark.Count} ({db.MarkedCount()} marked).";
                 }
                 await SendAsync(ctx, 200, "text/plain",
-                    $"{(body.Agree ? "agreed" : "undone")}: {images.Count} for {slug}. Drops of {slug} in picks.json: {(next.TryGetValue(slug, out var c) ? c.Drop.Count : 0)}.{marks}");
+                    $"{(body.Agree ? "agreed" : "undone")}: {images.Count} for {slug}. Drops of {slug}: {(next.TryGetValue(slug, out var c) ? c.Drop.Count : 0)}.{marks}");
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/save")
             {
@@ -207,19 +201,13 @@ public static class ReviewServer
                     var c = new Choices((choices.Drop ?? []).Distinct().ToList(), (choices.Keep ?? []).Distinct().ToList());
                     if (!c.IsEmpty) clean[slug] = c;
                 }
-                var file = new PicksFile(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), clean);
-                await File.WriteAllTextAsync(picksFile, JsonSerializer.Serialize(file, BuildCandidates.Json) + "\n");
+                db.ReplacePicks(clean);
                 await SendAsync(ctx, 200, "text/plain",
                     $"{clean.Sum(p => p.Value.Drop.Count)} dropped by you, {clean.Sum(p => p.Value.Keep.Count)} brought back");
-                Console.WriteLine($"Saved {picksFile}");
+                Console.WriteLine("Saved the picks");
             }
             else await SendAsync(ctx, 404, "text/plain", "not found");
         }
-
-        async Task<IReadOnlyList<MarkedImage>> ReadMarkedAsync() =>
-            File.Exists(markedFile)
-                ? JsonSerializer.Deserialize<MarkedFile>(await File.ReadAllTextAsync(markedFile), read)!.Images
-                : [];
 
         // Kept or dropped by the code: both can be marked. Written in full, so a new run cannot change it. Null: not an image of this object.
         MarkedImage? MarkEntry(string slug, string source, string id)
@@ -235,26 +223,13 @@ public static class ReviewServer
                 : new MarkedImage(slug, source, id, d!.Title, d.Type, names, d.Credit, d.SourcePage, d.Url, d.ThumbUrl, now) { Description = text };
         }
 
-        async Task WriteMarkedAsync(IReadOnlyList<MarkedImage> images)
+        List<string> MarkedKeys() => db.Marked().Select(m => $"{m.Slug}|{m.Source}|{m.SourceId}").ToList();
+
+        // Per object: the final set now (from the saved choices), and what the official set holds.
+        Dictionary<string, object> Approval()
         {
-            await File.WriteAllTextAsync(markedFile,
-                JsonSerializer.Serialize(new MarkedFile(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), images), BuildCandidates.Json) + "\n");
-            Console.WriteLine($"Saved {markedFile}");
-        }
-
-        async Task<List<string>> MarkedKeysAsync() =>
-            (await ReadMarkedAsync()).Select(m => $"{m.Slug}|{m.Source}|{m.SourceId}").ToList();
-
-        async Task<Dictionary<string, ManifestObject>> ReadManifestAsync() =>
-            File.Exists(manifestFile)
-                ? JsonSerializer.Deserialize<ManifestFile>(await File.ReadAllTextAsync(manifestFile), read)!.Objects
-                : new Dictionary<string, ManifestObject>();
-
-        // Per object: the final set now (from the saved choices), and what the official file holds.
-        async Task<Dictionary<string, object>> ApprovalAsync()
-        {
-            var picks = await ReadPicksAsync();
-            var approved = await ReadManifestAsync();
+            var picks = db.Picks();
+            var approved = db.Approvals();
             return candidates.Objects.ToDictionary(o => o.Slug, o =>
             {
                 var final = Manifest.FinalSet(o, picks.GetValueOrDefault(o.Slug));
@@ -271,11 +246,6 @@ public static class ReviewServer
                 };
             });
         }
-
-        async Task<Dictionary<string, Choices>> ReadPicksAsync() =>
-            File.Exists(picksFile)
-                ? JsonSerializer.Deserialize<PicksFile>(await File.ReadAllTextAsync(picksFile), read)!.Objects
-                : new Dictionary<string, Choices>();
 
         // The same prompt the agent builds, so a changed rules file or page text shows as "old rules".
         ModelView ViewFor(string slug, ImageCandidate c, string rules, IReadOnlyList<string> ruleIds)

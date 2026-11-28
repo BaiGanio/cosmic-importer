@@ -28,7 +28,7 @@ public sealed record ImportObject
 }
 
 /// <summary>
-/// X01 stage 5: joins the facts (out/messier.json) with the approved images (out/manifest.json). Only approved
+/// X01 stage 5: joins the facts (out/messier.json) with the approved images (Db.Approvals). Only approved
 /// objects go in, with every approved image (D60), in the approved order, and the approved description (Wikidata).
 /// Each image takes the text of its page (BaiGanio/baiganio-platform#6), cut to MaxImageDescription. An object with no image is not sent
 /// (the brief rejects it) and is listed in Skipped.

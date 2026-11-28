@@ -8,3 +8,5 @@ obj/
 # Caches: can be downloaded or built again (docs/INVENTORY.md, docs/APPROACH.md)
 downloads/
 out/
+# Your decisions (Db.cs). The backup in git: docs/decisions.jsonl
+data/

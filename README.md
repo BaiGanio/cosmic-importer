@@ -22,10 +22,10 @@ downloads/ ──(1) facts──> out/messier.json ──(2) find images──> 
                                                     │
                               (4) ask the model ────┤──> out/agent/<model>/ (one answer per image)
                                                     │
-                                 (5) you check ─────┤──> docs/picks.json (your choices)
+                                 (5) you check ─────┤──> data/cosmic.db (your choices)
                                     2 pages: code filter + model
                                                     │
-                               (5c) you approve ────┤──> out/manifest.json (the official set)
+                               (5c) you approve ────┤──> data/cosmic.db (the official set)
                                                     │
                                      (6) send ──────┘──> BGAPI
 ```
@@ -218,14 +218,14 @@ It starts 2 pages. Stop them with Ctrl+C.
 - Tab **Dropped**: the images that a rule or the model dropped, and why. Tick an image to bring it back.
 - **named only**: show only kept images whose title or page names the object.
 - Click an image: you see it big, with the credit, the license, and a link to its page.
-- **Save**: writes your choices to `docs/picks.json`.
+- **Save**: writes your choices to `data/cosmic.db`.
 
 ### 5b. The model page
 
 - Tab **Model dropped**: the images the model wants to drop. Each card shows the broken rules,
   the model score and its reason, next to the code score.
 - Tick **agree: drop it** on a card. Or click **Agree with all ... model drops** for one object.
-- An agree saves at once to `docs/picks.json`, as a normal drop. So the code filter page shows
+- An agree saves at once to `data/cosmic.db`, as a normal drop. So the code filter page shows
   that image unticked too. Untick it to undo.
 - No agree: the image stays kept, as the code decided.
 - Tab **Model kept**: the images the model wants to keep. Look here for images the model missed.
@@ -238,12 +238,12 @@ It starts 2 pages. Stop them with Ctrl+C.
 Some images are real photos, but of another object. Example: "Seyfert's Sextet, NGC 6027",
 found by the search "M40". Click **☆ mark: other object** on its card, on any page.
 
-- It goes to `docs/marked.json`, in full: title, names on the page, credit, links. No run changes it.
+- It goes to `data/cosmic.db`, in full: title, names on the page, credit, links. No run changes it.
 - The **Marked** page shows them all. **Unmark** takes one out.
 - A mark does **not** change the final set. To drop the image from the object too, untick it or
   agree with the model drop.
 - On the model page, a model drop with **R9** (another object) shows **★ other object** already on.
-  **Agree** drops it and marks it in `docs/marked.json`. **Undo** takes both out. Click the mark first to
+  **Agree** drops it and marks it. **Undo** takes both out. Click the mark first to
   turn it off: then agree only drops it.
 
 ### 5b3. The texts (always saved)
@@ -252,19 +252,18 @@ found by the search "M40". Click **☆ mark: other object** on its card, on any 
   Ursa Major."). You see it over each object. The website types it out on the detail page.
 - **Image text:** the text of each image page (NASA, ESA/Hubble, ESA/Webb, ESO, NOIRLab).
   Click an image to read it.
-- You do not pick them. **Approve** saves both in `out/manifest.json`. A mark saves the image text
-  in `docs/marked.json`.
+- You do not pick them. **Approve** saves both. A mark saves the image text too.
 - `send` sends both: the object description, and the image text as the image `description`
   (max 4000 characters; a longer text is cut).
 
 ### 5c. Approve an object: the official set
 
 Each object has an **Approve** button, on both pages. It writes the final images of that object
-to `out/manifest.json`, in full: url, thumbnail, credit, license, page.
+to `data/cosmic.db`, in full: url, thumbnail, credit, license, page.
 
 - The final images = what the code kept, minus your drops and your agreed model drops.
 - On the code filter page, **Approve** saves your choices first.
-- No run changes this file. `build-candidates` and `agent` do not touch it. Only **Approve**
+- No run changes it. `build-candidates` and `agent` do not touch it. Only **Approve**
   and **Unapprove** do.
 - **Approve again** replaces only that object. **Unapprove** takes it out.
 - The bar over each object tells you the state:
@@ -273,11 +272,21 @@ to `out/manifest.json`, in full: url, thumbnail, credit, license, page.
   - "... your choices changed since ... Approve again to update."
 - `send` (step 6) sends only the approved objects.
 
-Look at the official file:
+Look at the official set:
 
 ```sh
-jq -r '.objects | to_entries[] | "\(.key)  approved \(.value.approvedOn)  \(.value.images | length) images"' out/manifest.json
+sqlite3 data/cosmic.db "SELECT a.slug, a.approved_on, count(*) FROM approval a JOIN approved_image i USING (slug) GROUP BY a.slug"
 ```
+
+### 5d. Your decisions: one database, one backup
+
+All your decisions (picks, marks, approvals) are in `data/cosmic.db` (SQLite). It is not in git.
+
+- When `review` stops (Ctrl+C), it writes the backup `docs/decisions.jsonl`: one line per decision.
+  **Commit it.** Then git keeps the history.
+- Write the backup by hand: `dotnet run --project src -- export`
+- `data/cosmic.db` is gone? The next run makes a new one and loads `docs/decisions.jsonl` by itself.
+- Look inside: `sqlite3 data/cosmic.db`. Tables: `pick`, `marked`, `approval`, `approved_image`.
 
 ### Good to know
 
@@ -285,8 +294,7 @@ jq -r '.objects | to_entries[] | "\(.key)  approved \(.value.approvedOn)  \(.val
   `review` and start it again. After an `agent` run, a reload of the model page is enough.
 - When you come back to a page, it reads the saved choices again. The code filter page does not
   do this when it has unsaved changes. Then it tells you.
-- Your choices (`docs/picks.json`) and the official set (`out/manifest.json`) stay when you
-  run step 3 or step 4 again.
+- Your choices and the official set (`data/cosmic.db`) stay when you run step 3 or step 4 again.
 
 ### One object at a time
 
@@ -307,7 +315,7 @@ First, a dry run. It sends nothing:
 dotnet run --project src -- send --dry-run
 ```
 
-It reads only `out/manifest.json` (step 5c), plus the facts from `out/messier.json`.
+It reads only the approvals in `data/cosmic.db` (step 5c), plus the facts from `out/messier.json`.
 It writes `out/import.json`: the approved objects with their approved images.
 Objects that are not approved are not sent.
 

@@ -10,7 +10,7 @@ public sealed record ManifestObject(string ApprovedOn, IReadOnlyList<ManifestIma
     public string? Description { get; init; }
 }
 
-/// <summary>out/manifest.json: the official set (APPROACH.md stage 4). Only "Approve" on a review page writes it; send reads only it.</summary>
+/// <summary>The official set (APPROACH.md stage 4), as send reads it from data/cosmic.db (Db.Approvals). Only "Approve" on a review page writes it.</summary>
 public sealed record ManifestFile(string SavedOn, Dictionary<string, ManifestObject> Objects);
 
 /// <summary>
@@ -45,14 +45,4 @@ public static class Manifest
     /// <summary>The approved object still matches the final set and the description of now.</summary>
     public static bool Same(ManifestObject approved, Final final, string? description) =>
         Same(approved.Images, final.Images) && approved.Description == description;
-
-    /// <summary>Approve (write the final set of one object) or unapprove (take it out). The other objects stay.</summary>
-    public static Dictionary<string, ManifestObject> Set(IReadOnlyDictionary<string, ManifestObject> objects, string slug,
-        ManifestObject? entry)
-    {
-        var next = objects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-        if (entry is null) next.Remove(slug);
-        else next[slug] = entry;
-        return next;
-    }
 }

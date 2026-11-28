@@ -1,6 +1,6 @@
 namespace BGAPI.Cosmic.Importer.Tests;
 
-/// <summary>The model page: a model drop counts only when the human agrees; an agree is a drop in docs/picks.json.</summary>
+/// <summary>The model page: a model drop counts only when the human agrees; an agree is a drop in the picks.</summary>
 public class ModelReviewTests
 {
     private static readonly string[] Rules = ["R1", "R9"];

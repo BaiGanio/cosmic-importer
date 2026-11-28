@@ -55,15 +55,27 @@ Known facts (2026-11-24):
 
 Decided on 2026-11-28:
 - **A model drop counts only when the human agrees** on the model page (`review`, then `/model`).
-- **The official set is `out/manifest.json`** (stage 4). Only the "Approve" button of an object writes it,
-  with the final images in full. No run changes it. `send` reads only this file. It is not in git.
+- **The official set is in `data/cosmic.db`** (stage 4, tables `approval` and `approved_image`). Only the "Approve" button of an object writes it,
+  with the final images in full. No run changes it. `send` reads only this.
 
 **Open (2026-11-28): images whose page names only other objects.** Example: "Seyfert's Sextet,
 NGC 6027", found by the search "M40". On the 6 sample objects: 230 of the 516 kept images.
 Until we decide how to filter them, the code keeps them, with a low score ("not named").
 `build-candidates` lists them in `docs/images-report.md`, section "Kept, but the page names only
 other objects", so we can study them. They are also in `out/other-objects.json`, for later sets. An image you mark "other object" on a
-review page goes to `docs/marked.json`; no run changes that file.
+review page goes to `data/cosmic.db` (table `marked`); no run changes it.
+
+## Where the data lives (decided 2026-11-28)
+
+Files do not scale: one JSON file per step, written in full on each click, and one file per web answer.
+So the data moves to one SQLite file, `data/cosmic.db` (not in git), step by step:
+
+1. **Done:** the human decisions: picks, marks, approvals (was `docs/picks.json`, `docs/marked.json`,
+   `out/manifest.json`). Backup in git: `docs/decisions.jsonl`, one line per decision. A new database loads it.
+2. Next: the facts (`out/messier.json`, `openngc.json`, `wikidata.json`) and the fact fixes (`docs/edge-cases.json`).
+3. Next: the image candidates and the model answers (`out/image-candidates.json`, `other-objects.json`, `out/agent/`).
+4. Next: the web cache (the page and search files in `downloads/`). The big source files and the JPGs stay files.
+5. Then: the reports are made on request, not committed.
 
 ## Refresh (next year)
 

@@ -10,7 +10,7 @@ public sealed record ModelView(AgentAnswer? Answer, bool OldRules)
 
 /// <summary>
 /// The model page (review, /model). A model drop counts only when the human agrees. An agree is a
-/// normal drop in docs/picks.json, so the code filter page shows it too. No agree: the image stays as the code decided.
+/// normal drop in the picks (data/cosmic.db), so the code filter page shows it too. No agree: the image stays as the code decided.
 /// </summary>
 public static class ModelReview
 {

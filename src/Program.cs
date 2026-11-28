@@ -28,7 +28,13 @@ if (args is ["send", .. var restSend])
     return await Send.RunAsync(importer, docs, restSend);
 if (args is ["review", .. var restReview])
     return await ReviewServer.RunAsync(importer, docs, restReview);
-
+if (args is ["export"])
+{
+    using var db = BGAPI.Cosmic.Importer.Store.Db.Open(importer);
+    var file = BGAPI.Cosmic.Importer.Store.Db.ExportIn(importer);
+    Console.WriteLine($"Backup: {db.Export(file)} lines in {file}. Commit it.");
+    return 0;
+}
 var rows = new List<OpenNgcRow>();
 foreach (var name in new[] { "NGC.csv", "addendum.csv" })
 {

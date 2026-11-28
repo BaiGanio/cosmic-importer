@@ -68,16 +68,4 @@ public class ManifestTests
         Assert.True(Manifest.Same(approved, final, "w"));
         Assert.False(Manifest.Same(approved, final, "new"));
     }
-
-    [Fact]
-    public void Approve_replaces_only_that_object_and_unapprove_takes_it_out()
-    {
-        var one = new ManifestObject("2026-11-28T10:00:00Z", []);
-        var two = new ManifestObject("2026-11-28T11:00:00Z", []);
-        var start = new Dictionary<string, ManifestObject> { ["messier-31"] = one, ["messier-40"] = one };
-        var next = Manifest.Set(start, "messier-31", two);
-        Assert.Equal((two, one), (next["messier-31"], next["messier-40"]));
-        Assert.False(Manifest.Set(next, "messier-31", null).ContainsKey("messier-31"));
-        Assert.Equal(2, start.Count);
-    }
 }
