@@ -53,6 +53,15 @@ Known facts (2026-11-24):
 - Every image is a row a human must check.
 - NOIRLab images are on `storage.noirlab.edu`. BGAPI allows it since D23.
 
+Decided on 2026-11-28:
+- **A model drop counts only when the human agrees** on the model page (`review`, then `/model`).
+
+**Open (2026-11-28): images whose page names only other objects.** Example: "Seyfert's Sextet,
+NGC 6027", found by the search "M40". On the 6 sample objects: 230 of the 516 kept images.
+Until we decide how to filter them, the code keeps them, with a low score ("not named").
+`build-candidates` lists them in `docs/images-report.md`, section "Kept, but the page names only
+other objects", so we can study them. They are also in `out/other-objects.json`, for later sets.
+
 ## Refresh (next year)
 
 **Open, not decided yet.** Proposal: download a source again only when it has a new release,

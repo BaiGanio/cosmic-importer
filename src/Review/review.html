@@ -4,6 +4,7 @@
 body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#ddd}
 header{position:sticky;top:0;background:#222;padding:10px 16px;display:flex;gap:14px;align-items:center;z-index:5;border-bottom:1px solid #333;flex-wrap:wrap}
 header button{font-size:15px;padding:6px 14px;cursor:pointer}
+nav{display:flex;gap:4px}nav a{color:#8cf;text-decoration:none;padding:6px 12px;border-radius:3px;border:1px solid #444}nav a.on{background:#357;color:#fff;border-color:#357}
 header button.tab.on{background:#4a7;color:#fff}
 #status{color:#9c9}
 main{padding:8px 16px}
@@ -24,7 +25,7 @@ h2{margin:24px 0 4px;font-size:18px}
 #info .credit{white-space:pre-line;background:#222;padding:6px}
 #info a{color:#8cf}
 </style></head><body>
-<header><strong>Cosmic image review</strong>
+<header><strong>Cosmic</strong><nav><a href="/" class="on">Code filter</a><a href="/model">Model</a></nav>
 <button class="tab on" id="tabKept">Kept</button><button class="tab" id="tabDropped">Dropped</button>
 <label><input type="checkbox" id="namedOnly"> named only</label>
 <span id="count"></span>

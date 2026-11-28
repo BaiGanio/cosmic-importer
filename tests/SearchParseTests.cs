@@ -19,6 +19,16 @@ public class SearchParseTests
         """;
 
     [Fact]
+    public void A_djangoplicity_title_is_html_decoded()
+    {
+        var html = """
+            var images = [{ id: 'noao-n6027', title: 'Seyfert&#x27;s Sextet, NGC 6027', width: 700, height: 683, src: 'https://noirlab.edu/public/media/archives/images/thumb300y/noao-n6027.jpg', url: '/public/images/noao-n6027/', potw: '' }];
+            Showing 1 to 1 of 1
+            """;
+        Assert.Equal("Seyfert's Sextet, NGC 6027", SearchParse.Djangoplicity(html).Hits[0].Title);
+    }
+
+    [Fact]
     public void Nasa_gives_the_total_and_each_hit_with_id_title_keywords_and_preview()
     {
         var page = SearchParse.Nasa(Nasa);

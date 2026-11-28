@@ -10,7 +10,9 @@ namespace BGAPI.Cosmic.Importer;
 /// untick to drop. Tab "Dropped": what a rule threw away, and why; tick to bring back. Save writes
 /// docs/picks.json: per slug, the human "drop" and "keep" (brought back) lists. The final set
 /// of an object = its kept images - drop + keep, so a new ranking run keeps the human choices. Listens on http://localhost:5199/ only, until Ctrl+C. No tests (D24).
-/// Run: dotnet run --project src -- review
+/// The model page (/model): what the model said about each kept image, next to the code score. A model drop counts
+/// only when the human agrees; an agree is saved at once as a drop in docs/picks.json (ModelReview).
+/// Run: dotnet run --project src -- review [model]
 /// </summary>
 public static class ReviewServer
 {
@@ -21,21 +23,29 @@ public static class ReviewServer
     public sealed record Choices(List<Pick> Drop, List<Pick> Keep);
     public sealed record PicksFile(string SavedOn, Dictionary<string, Choices> Objects);
     private sealed record SaveBody(Dictionary<string, Choices>? Objects);
+    private sealed record AgreeBody(string? Slug, List<Pick>? Images, bool Agree);
 
-    public static async Task<int> RunAsync(string importer, string docs)
+    public static async Task<int> RunAsync(string importer, string docs, string[] args)
     {
+        var model = args.Length > 0 ? args[0] : AgentRun.DefaultModel;
         var html = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Review", "review.html"));
+        var modelHtml = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Review", "model.html"));
+        var downloads = Path.Combine(importer, "downloads");
         var candidatesFile = Path.Combine(importer, "out", "image-candidates.json");
         var picksFile = Path.Combine(docs, "picks.json");
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var candidates = JsonSerializer.Deserialize<BuildCandidates.CandidatesFile>(await File.ReadAllTextAsync(candidatesFile), read)!;
         var kept = candidates.Objects.ToDictionary(o => o.Slug, o => o.Candidates.Select(c => (c.Source, c.SourceId)).ToHashSet());
         var dropped = candidates.Objects.ToDictionary(o => o.Slug, o => o.Dropped.Select(c => (c.Source, c.SourceId)).ToHashSet());
+        var facts = SearchMeasure.Load(importer, candidates.Objects.Select(o => o.Slug)).ToDictionary(o => o.Slug);
+        var pageText = new Dictionary<(string, string), (IReadOnlyList<string> Names, string? Description)>();
 
         using var listener = new HttpListener();
         listener.Prefixes.Add(Prefix);
         listener.Start();
-        Console.WriteLine($"Review page: {Prefix}  (Ctrl+C to stop). Picks: {picksFile}");
+        Console.WriteLine($"Code filter page: {Prefix}");
+        Console.WriteLine($"Model page:       {Prefix}model  (model {model}, answers in out/agent/{model.Replace(':', '_')}/)");
+        Console.WriteLine($"Picks: {picksFile}  (Ctrl+C to stop)");
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); listener.Stop(); };
 
@@ -46,7 +56,13 @@ public static class ReviewServer
             catch (Exception) when (stop.IsCancellationRequested) { break; }
             catch (HttpListenerException) { break; }
             try { await HandleAsync(ctx); }
-            catch (Exception e) { await SendAsync(ctx, 500, "text/plain", e.Message); }
+            catch (Exception e)
+            {
+                // The browser can close the connection while we answer. Then the error answer fails too.
+                // That must not stop the server.
+                try { await SendAsync(ctx, 500, "text/plain", e.Message); }
+                catch (Exception) { ctx.Response.Abort(); }
+            }
         }
         return 0;
 
@@ -57,11 +73,54 @@ public static class ReviewServer
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", html);
             else if (ctx.Request.HttpMethod == "GET" && path == "/data")
             {
-                var picks = File.Exists(picksFile)
-                    ? JsonSerializer.Deserialize<PicksFile>(await File.ReadAllTextAsync(picksFile), read)!.Objects
-                    : new Dictionary<string, Choices>();
+                var picks = await ReadPicksAsync();
                 await SendAsync(ctx, 200, "application/json",
                     JsonSerializer.Serialize(new { objects = candidates.Objects, picks }, BuildCandidates.Json));
+            }
+            else if (ctx.Request.HttpMethod == "GET" && path == "/model")
+                await SendAsync(ctx, 200, "text/html; charset=utf-8", modelHtml);
+            else if (ctx.Request.HttpMethod == "GET" && path == "/model/data")
+            {
+                // Read again on every load: the agent can run while the page is open, and the rules file can change.
+                var rules = await File.ReadAllTextAsync(Path.Combine(docs, "image-rules.md"));
+                var ruleIds = AgentCheck.RuleIds(rules);
+                var drops = (await ReadPicksAsync()).ToDictionary(p => p.Key, p => (p.Value.Drop ?? []).Select(x => (x.Source, x.Id)).ToHashSet());
+                var objects = candidates.Objects.Select(o => new
+                {
+                    o.Slug,
+                    o.Name,
+                    Cards = o.Candidates.Select(c =>
+                    {
+                        var view = ViewFor(o.Slug, c, rules, ruleIds);
+                        return new
+                        {
+                            Image = c,
+                            view.Answer,
+                            State = view.State switch { ModelState.Drop => "drop", ModelState.Keep => "keep", _ => "notChecked" },
+                            view.OldRules,
+                            Dropped = drops.TryGetValue(o.Slug, out var d) && d.Contains((c.Source, c.SourceId)),
+                        };
+                    }).ToList(),
+                }).ToList();
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects }, BuildCandidates.Json));
+            }
+            else if (ctx.Request.HttpMethod == "POST" && path == "/model/agree")
+            {
+                if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
+                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                var body = JsonSerializer.Deserialize<AgreeBody>(await reader.ReadToEndAsync(), read);
+                if (body?.Slug is not { } slug || !kept.TryGetValue(slug, out var k))
+                { await SendAsync(ctx, 400, "text/plain", $"unknown object {body?.Slug}"); return; }
+                var images = body.Images ?? [];
+                var bad = images.FirstOrDefault(p => !k.Contains((p.Source, p.Id)));
+                if (bad is not null) { await SendAsync(ctx, 400, "text/plain", $"unknown image {bad.Source} {bad.Id} for {slug}"); return; }
+                // Read the file again, so choices saved on the code filter page in the meantime stay.
+                var next = ModelReview.SetAgree(await ReadPicksAsync(), slug, images, body.Agree);
+                await File.WriteAllTextAsync(picksFile,
+                    JsonSerializer.Serialize(new PicksFile(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), next), BuildCandidates.Json) + "\n");
+                await SendAsync(ctx, 200, "text/plain",
+                    $"{(body.Agree ? "agreed" : "undone")}: {images.Count} for {slug}. Drops of {slug} in picks.json: {(next.TryGetValue(slug, out var c) ? c.Drop.Count : 0)}");
+                Console.WriteLine($"Saved {picksFile}");
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/save")
             {
@@ -91,6 +150,25 @@ public static class ReviewServer
                 Console.WriteLine($"Saved {picksFile}");
             }
             else await SendAsync(ctx, 404, "text/plain", "not found");
+        }
+
+        async Task<Dictionary<string, Choices>> ReadPicksAsync() =>
+            File.Exists(picksFile)
+                ? JsonSerializer.Deserialize<PicksFile>(await File.ReadAllTextAsync(picksFile), read)!.Objects
+                : new Dictionary<string, Choices>();
+
+        // The same prompt the agent builds, so a changed rules file or page text shows as "old rules".
+        ModelView ViewFor(string slug, ImageCandidate c, string rules, IReadOnlyList<string> ruleIds)
+        {
+            var cacheFile = AgentRun.CacheFile(importer, model, slug, c.Source, c.SourceId);
+            if (!File.Exists(cacheFile)) return ModelReview.View(null, null, "", ruleIds);
+            var cached = JsonSerializer.Deserialize<AgentRun.Cached>(File.ReadAllText(cacheFile), read);
+            if (!pageText.TryGetValue((c.Source, c.SourceId), out var text))
+                pageText[(c.Source, c.SourceId)] = text = AgentRun.PageText(downloads, c.Source, c.SourceId);
+            var obj = facts[slug];
+            var prompt = AgentCheck.Prompt(rules, obj.Name ?? slug, obj.Aliases ?? [], c.Source, c.SourceId, c.Title, c.Type,
+                text.Names, text.Description, c.Credit);
+            return ModelReview.View(cached?.Raw, cached?.PromptSha256, AgentRun.Sha(prompt), ruleIds);
         }
     }
 

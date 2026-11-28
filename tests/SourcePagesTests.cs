@@ -43,6 +43,46 @@ public class SourcePagesTests
     }
 
     [Fact]
+    public void An_eso_or_noirlab_page_gives_type_and_names_from_its_td_rows()
+    {
+        // Cut from noirlab noao-n6027, 2026-11-24: the rows use <td class="title">, not <th>.
+        var html = """
+            <div class="object-info"><h3>About the Image</h3><div><table><tr><td class="title">Id:</td><td>noao-n6027</td></tr><tr><td class="title">Type:</td><td>Observation</td></tr></table></div><hr><h3>About the Object</h3><div><table><tr><td class="title">Name:</td><td><a href="https://simbad.u-strasbg.fr/simbad/sim-id?Ident=NGC+6027">NGC 6027</a>, <a href="https://simbad.u-strasbg.fr/simbad/sim-id?Ident=Seyfert%27s+Sextet">Seyfert's Sextet</a></td></tr><tr><td class="title">Category:</td><td><a href="/public/images/archive/category/galaxies/">Galaxies</a><br></td></tr></table></div><hr></div>
+            """;
+        var p = SourcePages.Djangoplicity(html);
+        Assert.Equal("Observation", p.Type);
+        Assert.Equal(["NGC 6027", "Seyfert's Sextet"], p.Names);
+    }
+
+    [Fact]
+    public void An_esahubble_page_with_text_before_its_table_still_gives_the_type()
+    {
+        var html = """
+            <div class="object-info"><h3>About the Image</h3><div><a href="https://hubblesite.org/x">NASA press release</a><table aria-describedby="About the Image"><tr><th class="title" scope="row">Type:</th><td>Collage</td></tr></table></div>
+            """;
+        Assert.Equal("Collage", SourcePages.Djangoplicity(html).Type);
+    }
+
+    [Fact]
+    public void An_esawebb_page_with_spaces_and_colspan_gives_the_type()
+    {
+        // Shape of esawebb ann2301a, 2026-11-24.
+        var html = """
+            <table aria-describedby="About the Image">
+                <tr>
+                    <th scope="row">
+                        Type:
+                    </th>
+                    <td colspan="2">
+                        Observation
+                    </td>
+                </tr>
+            </table>
+            """;
+        Assert.Equal("Observation", SourcePages.Djangoplicity(html).Type);
+    }
+
+    [Fact]
     public void A_page_without_the_tables_has_no_type_and_no_names()
     {
         var p = SourcePages.Djangoplicity("""<strong>Credit:</strong><div class="credit"><p>NOIRLab</p></div>""");

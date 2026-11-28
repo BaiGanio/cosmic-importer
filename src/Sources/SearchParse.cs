@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -60,7 +61,8 @@ public static partial class SearchParse
     {
         if (html.Contains("No images were found", StringComparison.Ordinal)) return new SearchPage(0, []);
         var hits = Image().Matches(html)
-            .Select(m => new SearchHit(Js(m.Groups[1].Value), Js(m.Groups[2].Value), [], Js(m.Groups[3].Value), Js(m.Groups[4].Value)) { Links = [Js(m.Groups[3].Value)] })
+            // The title is HTML in a JS string: "Seyfert&#x27;s Sextet" means "Seyfert's Sextet".
+            .Select(m => new SearchHit(Js(m.Groups[1].Value), WebUtility.HtmlDecode(Js(m.Groups[2].Value)), [], Js(m.Groups[3].Value), Js(m.Groups[4].Value)) { Links = [Js(m.Groups[3].Value)] })
             .ToList();
         var showing = Showing().Match(html);
         if (!showing.Success)

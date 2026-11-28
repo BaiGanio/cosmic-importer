@@ -21,8 +21,10 @@ public sealed record NasaInfo(string? Credit, string? CreditFrom, string? Licens
 public static partial class SourcePages
 {
     [GeneratedRegex(@"<div class=""credit"">([\s\S]*?)</div>")] private static partial Regex CreditBox();
-    [GeneratedRegex(@"aria-describedby=""About the Image"">([\s\S]*?)</table>")] private static partial Regex ImageTable();
-    [GeneratedRegex(@"aria-describedby=""About the Object"">([\s\S]*?)</table>")] private static partial Regex ObjectTable();
+    // ESA/Hubble and ESA/Webb: <table aria-describedby="About the Image"><tr><th>Type:</th> (often after other text).
+    // ESO and NOIRLab: <h3>About the Image</h3><div><table><tr><td class="title">Type:</td>.
+    [GeneratedRegex(@"(?:aria-describedby=""About the Image""|About the Image</h3>\s*<div>\s*<table)>([\s\S]*?)</table>")] private static partial Regex ImageTable();
+    [GeneratedRegex(@"(?:aria-describedby=""About the Object""|About the Object</h3>\s*<div>\s*<table)>([\s\S]*?)</table>")] private static partial Regex ObjectTable();
     [GeneratedRegex(@"class=""archive_dl_text""><a href=""([^""]+)""")] private static partial Regex SizeLink();
     [GeneratedRegex(@"<[^>]+>")] private static partial Regex Tag();
 
@@ -59,7 +61,7 @@ public static partial class SourcePages
 
     private static string? Row(string table, string label)
     {
-        var m = Regex.Match(table, @"<th[^>]*>\s*" + Regex.Escape(label) + @":\s*</th>\s*<td>([\s\S]*?)</td>");
+        var m = Regex.Match(table, @"<t[hd][^>]*>\s*" + Regex.Escape(label) + @":\s*</t[hd]>\s*<td[^>]*>([\s\S]*?)</td>");
         return m.Success ? WebUtility.HtmlDecode(Tag().Replace(m.Groups[1].Value, "")).Trim() : null;
     }
 

@@ -68,23 +68,3 @@ public static partial class AgentCheck
         catch (JsonException) { return null; }
     }
 }
-
-/// <summary>X01 D58: an image the agent drops moves from Kept to Dropped ("agent", its rules and reason).</summary>
-public static class AgentApply
-{
-    public static (IReadOnlyList<ImageCandidate> Kept, IReadOnlyList<DroppedImage> Dropped) Apply(
-        IEnumerable<ImageCandidate> candidates, IEnumerable<AgentResult> results)
-    {
-        var drops = results.Where(r => !r.Keep).ToDictionary(r => (r.Slug, r.Source, r.SourceId));
-        var kept = new List<ImageCandidate>();
-        var dropped = new List<DroppedImage>();
-        foreach (var c in candidates)
-        {
-            if (drops.TryGetValue((c.Slug, c.Source, c.SourceId), out var r))
-                dropped.Add(new DroppedImage(c.Slug, c.Source, c.SourceId, c.Title, c.Type, "agent",
-                    $"{string.Join(", ", r.Broken)}: {r.Reason}", c.Credit, c.SourcePage, c.Sizes, c.Url, c.ThumbUrl));
-            else kept.Add(c);
-        }
-        return (kept, dropped);
-    }
-}

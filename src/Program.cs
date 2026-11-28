@@ -26,8 +26,8 @@ if (args is ["agent", .. var restAgent])
     return await AgentRun.RunAsync(importer, docs, restAgent);
 if (args is ["send", .. var restSend])
     return await Send.RunAsync(importer, docs, restSend);
-if (args is ["review"])
-    return await ReviewServer.RunAsync(importer, docs);
+if (args is ["review", .. var restReview])
+    return await ReviewServer.RunAsync(importer, docs, restReview);
 
 var rows = new List<OpenNgcRow>();
 foreach (var name in new[] { "NGC.csv", "addendum.csv" })
