@@ -1,6 +1,6 @@
 # Brief: Cosmic Origins on BGAPI (cosmic-importer)
 
-> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#5, #6). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
+> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#5, #6), 2026-12-08 (BaiGanio/baiganio-platform#7). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
 > To change it, open an issue in `BaiGanio/baiganio-platform` (template "Change request").
 > Master plan: baiganio-platform `plans/cosmic-origins/README.md` (private).
 > This brief has all you need. You do not need the platform repo.
@@ -53,12 +53,17 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
 |---|---|---|
 | `POST /import` | `cosmic-import` | `{ inserted, updated, rejected: [{ slug, reason }] }` |
 | `DELETE /objects/{slug}` | `cosmic-import` | 204, or 404 for an unknown slug |
+| `DELETE /objects?all=true` | `cosmic-import` | `{ deleted }`; 400 without `all=true` |
 | `GET /catalog` | everyone | `{ version, count, items }` |
 | `GET /objects/{slug}` | everyone | the object |
 
 - `POST /import`: max 1000 objects per call. Upsert by `slug`. It never deletes.
   A bad object is rejected; the rest of the batch still goes in.
 - To remove one object (a wrong pairing, a duplicate), use `DELETE /objects/{slug}`.
+- To start clean, add a `send` option (for example `--fresh`): call `DELETE /objects?all=true`,
+  then import the approved set. Never send a delete-all from any other path. Between the two
+  calls the website shows an empty catalog; if the import fails, it stays empty until the next
+  `send`.
 - Errors are ProblemDetails. Stop on a 401 or 403. On a 429, wait for `Retry-After`.
   The import limit is 10 requests / minute per client.
 
@@ -109,6 +114,8 @@ The machine-readable contract is `cosmic.schema.json` (copied next to this brief
 4. A 401 or 403 stops the run. A 429 makes it wait.
 5. `git grep -i secret` finds no real secret. Only the public dev secret, and code that reads
    `COSMIC_IMPORTER_SECRET`.
+6. `send --fresh` to local BGAPI prints `deleted: n`, then `rejected: 0`. After it, `/catalog`
+   holds only the approved objects. A plain `send` never calls a delete.
 
 ## Doc updates
 
