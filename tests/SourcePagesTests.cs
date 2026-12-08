@@ -29,6 +29,41 @@ public class SourcePagesTests
         Assert.Equal("https://cdn.esahubble.org/archives/images/screen/opo0205d.jpg", p.Sizes[2].Url);
     }
 
+    private const string AboutPage = """
+        <h3>About the Image</h3><div><table aria-describedby="About the Image"><tr><th class="title" scope="row">Id:</th><td>opo0019b</td></tr><tr><th class="title" scope="row">Release date:</th><td>24 August 2000, 07:00</td></tr></table></div><hr>
+        <h3>About the Object</h3><div><table aria-describedby="About the Object"><tr><th class="title" scope="row">Name:</th><td><a href="x">Messier 42</a>, <a href="x">Orion Nebula</a>, <a href="x">Trapezium Cluster</a></td></tr><tr><th class="title" scope="row">Type:</th><td>Milky Way : Star : Grouping : Cluster : Open<br />Milky Way : Nebula : Type : Star Formation</td></tr><tr><th class="title" scope="row">Distance:</th><td>1400 <a href="https://en.wikipedia.org/wiki/Light-year">light years</a><br /></td></tr><tr><th class="title" scope="row">Constellation:</th><td><a href="x">Orion</a></td></tr><tr><th class="title" scope="row">Category:</th><td><a href="/images/archive/category/nebulae/">Nebulae</a><a href="/images/archive/category/starclusters/">Star Clusters</a><br></td></tr></table></div>
+        """;
+
+    [Fact]
+    public void The_page_gives_about_the_object_and_the_release_date()
+    {
+        var p = SourcePages.Djangoplicity(AboutPage);
+        Assert.Equal("2000-08-24", p.Released);
+        var a = p.About!;
+        Assert.Equal(["Messier 42", "Orion Nebula", "Trapezium Cluster"], a.Names);
+        Assert.Equal(["Milky Way : Star : Grouping : Cluster : Open", "Milky Way : Nebula : Type : Star Formation"], a.Types);
+        Assert.Equal("1400 light years", a.Distance);
+        Assert.Equal(["Orion"], a.Constellations);
+        Assert.Equal(["Nebulae", "Star Clusters"], a.Categories);
+    }
+
+    [Fact]
+    public void An_eso_page_with_plain_cells_gives_about_the_object()
+    {
+        var html = """<h3>About the Object</h3><div><table><tr><td class="title">Name:</td><td><a href="x">Orion Nebula</a></td></tr><tr><td class="title">Type:</td><td>Milky Way : Nebula : Appearance : Emission : H II Region</td></tr><tr><td class="title">Constellation:</td><td>Orion</td></tr></table></div>""";
+        var a = SourcePages.Djangoplicity(html).About!;
+        Assert.Equal(["Orion"], a.Constellations);
+        Assert.Null(a.Distance);
+        Assert.Empty(a.Categories);
+    }
+
+    [Fact]
+    public void A_page_without_about_the_object_has_none() => Assert.Null(SourcePages.Djangoplicity("<p>nothing</p>").About);
+
+    [Fact]
+    public void Nasa_metadata_gives_its_date_and_skips_an_unsure_one() =>
+        Assert.Equal("2015-10-30", SourcePages.NasaMetadata("""{"AVAIL:DateCreated": "3/4/2015", "XMP:DateCreated": "2015:10:30 00:00Z"}""").Released);
+
     [Fact]
     public void The_page_gives_its_description_as_plain_text()
     {

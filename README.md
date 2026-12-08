@@ -123,7 +123,7 @@ You get:
 | --- | --- |
 | `out/image-candidates.json` | per object: `candidates` (kept) and `dropped` (with the reason) |
 | `docs/images-report.md` | counts per object, drops by reason, every dropped image |
-| `out/other-objects.json` | images that show other objects (for a later set) |
+| `otherConstellation` on a candidate | the page puts the image in another constellation; the review drops it after the model (step 5) |
 
 Look at the data:
 
@@ -210,7 +210,7 @@ It starts 2 pages. Stop them with Ctrl+C.
 | --- | --- | --- |
 | Code filter | http://localhost:5199/ | what the code rules kept and dropped (step 3) |
 | Model | http://localhost:5199/model | what the model said about each image the code kept (step 4) |
-| Marked | http://localhost:5199/marked | the images you marked "other object", to look at later |
+| Marked | http://localhost:5199/marked | the other objects: images you marked, and images the constellation rule dropped, to look at later |
 
 ### 5a. The code filter page
 
@@ -242,9 +242,20 @@ found by the search "M40". Click **☆ mark: other object** on its card, on any 
 - The **Marked** page shows them all. **Unmark** takes one out.
 - A mark does **not** change the final set. To drop the image from the object too, untick it or
   agree with the model drop.
-- On the model page, a model drop with **R9** (another object) shows **★ other object** already on.
+- On the model page, a model drop with **only R9** (another object) shows **★ other object** already on.
+  R9 together with another rule (for example R5, a spectrum) is junk, not another object: no mark.
   **Agree** drops it and marks it. **Undo** takes both out. Click the mark first to
   turn it off: then agree only drops it.
+
+**The constellation rule (after the model).** An image that the code kept and the model kept, whose page
+("About the Object") puts it in another constellation, is dropped: "constellation and object do not match".
+- It shows in the Dropped tab of the code filter page, and with a red badge on the model page.
+- It goes to the Marked page with the tag `constellation` and its reason.
+- Not checked by the model yet, dropped by the model, or dropped by you: the rule does nothing.
+- Tick it in the Dropped tab to bring it back. Then the rule leaves it alone.
+
+**Page data kept for each image:** the release date (`released`, yyyy-MM-dd) and "About the Object"
+(`about`: names, types, distance, constellations, categories). NASA has no "About the Object".
 
 ### 5b3. The texts (always saved)
 

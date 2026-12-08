@@ -42,7 +42,7 @@ main{padding:8px 16px}
 <span id="count"></span><span id="status"></span></header>
 <p class="note">The model checks only the images that the code kept. A model drop counts only when you agree.
 "Agree" saves at once, as a drop. No agree: the image stays kept, as the code decided.
-An R9 drop (another object) shows "other object" already on. Agree marks it too. Click the mark to turn that off.
+A drop with only R9 (another object) shows "other object" already on. Agree marks it too. Click the mark to turn that off.
 Reload the code filter page before you save there.</p>
 <main id="main">Loading...</main>
 <div id="overlay"><img id="big" alt=""><div id="info"></div></div>
@@ -68,6 +68,7 @@ function card(o,c){
   meta.appendChild(el('span','badge code','code: '+img.score));
   meta.appendChild(el('span','badge '+(img.named?'named':'notnamed'),img.named?'named':'not named'));
   if(c.oldRules)meta.appendChild(el('span','badge old','old rules: run agent again'));
+  if(c.constellation)meta.appendChild(el('span','badge mdrop','dropped: '+c.constellation));
   meta.appendChild(el('div','reason',c.answer.reason));
   meta.appendChild(el('div',null,img.source+' '+img.sourceId+(img.type?' ('+img.type+')':'')));
   meta.appendChild(el('div',null,img.title));
@@ -116,7 +117,8 @@ function setMarked(list){marked={};(list||[]).forEach(function(k){marked[k]=true
 // Agree marks it; undo takes the mark out. noMark: the R9 cards you turned off (this page only).
 var noMark={};
 function key(slug,img){return slug+'|'+img.source+'|'+img.sourceId;}
-function isOther(c){return c.state==='drop'&&c.answer.broken.indexOf('R9')>=0;}
+// Only a pure R9 drop is a photo of another object. R9 with another rule (a spectrum R5, a ceremony R8, ...) is junk, not another object.
+function isOther(c){return c.state==='drop'&&c.answer.broken.length===1&&c.answer.broken[0]==='R9';}
 function proposeButton(slug,img){
   var k=key(slug,img);
   if(marked[k])return markButton(slug,img.source,img.sourceId);

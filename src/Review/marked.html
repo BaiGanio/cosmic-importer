@@ -40,8 +40,7 @@ main{padding:8px 16px}
 </style></head><body>
 <header><strong>Cosmic</strong><nav><a href="/">Code filter</a><a href="/model">Model</a><a href="/marked" class="on">Marked</a></nav>
 <span id="count"></span><span id="status"></span></header>
-<p class="note">Images you marked "other object": real photos whose page shows another object. Saved in data/cosmic.db, in full,
-so a new run cannot change them. A mark does not change the final set: to drop the image, untick or agree on the other pages.</p>
+<p class="note">Images of other objects, and images we do not know what to do with yet. Each has its tags: [you] you marked it; [constellation] the page puts it in another constellation (build-candidates drops it from the object); [names] the page names only other objects (still kept). Saved in data/cosmic.db, in full, so a new run cannot change them. A mark does not change the final set: to drop the image, untick or agree on the other pages.</p>
 <main id="main">Loading...</main>
 <script>
 (function(){
@@ -51,8 +50,9 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function safe(u){return (typeof u==='string'&&/^https:\/\//.test(u))?u:'about:blank';}
 function render(){
   var y=window.scrollY;main.textContent='';
-  document.getElementById('count').textContent=images.length+' marked';
-  if(images.length===0){main.appendChild(el('div','sum','Nothing marked yet. Use "mark: other object" on a card of the other pages.'));return;}
+  var tagCount={};images.forEach(function(m){Object.keys(m.tags||{}).forEach(function(t){tagCount[t]=(tagCount[t]||0)+1;});});
+  document.getElementById('count').textContent=images.length+' other objects ('+Object.keys(tagCount).sort().map(function(t){return t+': '+tagCount[t];}).join(', ')+')';
+  if(images.length===0){main.appendChild(el('div','sum','Nothing here yet. Use "mark: other object" on a card of the other pages, or run build-candidates.'));return;}
   var bySlug={},order=[];
   images.forEach(function(m){if(!bySlug[m.slug]){bySlug[m.slug]=[];order.push(m.slug);}bySlug[m.slug].push(m);});
   order.forEach(function(slug){
@@ -68,14 +68,20 @@ function render(){
       meta.appendChild(el('div',null,m.source+' '+m.sourceId+(m.type?' ('+m.type+')':'')));
       if(m.credit)meta.appendChild(el('div',null,'Credit: '+m.credit));
       if(m.description){var t2=el('div','reason',m.description.length>300?m.description.slice(0,300)+'…':m.description);t2.title=m.description;meta.appendChild(t2);}
-      meta.appendChild(el('div',null,'Marked '+m.markedOn));
+      if(m.released)meta.appendChild(el('div',null,'Released: '+m.released));
+      if(m.about){var ab=[];if(m.about.constellations&&m.about.constellations.length)ab.push('Constellation: '+m.about.constellations.join(', '));
+        if(m.about.distance)ab.push('Distance: '+m.about.distance);if(m.about.categories&&m.about.categories.length)ab.push('Category: '+m.about.categories.join(', '));
+        if(m.about.types&&m.about.types.length)ab.push('Type: '+m.about.types.join('; '));if(ab.length)meta.appendChild(el('div',null,ab.join(' · ')));}
+      Object.keys(m.tags||{}).sort().forEach(function(t){meta.appendChild(el('div','names','['+t+'] '+m.tags[t]));});
+      meta.appendChild(el('div',null,'Since '+m.markedOn));
       d.appendChild(meta);
+      if(!(m.tags&&m.tags.you)){d.appendChild(el('div','sum','Tagged by build-candidates.'));g.appendChild(d);return;}
       var b=el('button','mark on','Unmark');
       b.addEventListener('click',function(){
         status.className='';status.textContent='saving...';
         fetch('/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:m.slug,source:m.source,id:m.sourceId,mark:false})})
         .then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t);status.textContent=t;
-          images=images.filter(function(x){return x!==m;});render();});})
+          load();});})
         .catch(function(e){status.className='err';status.textContent='error: '+e.message;});
       });
       d.appendChild(b);g.appendChild(d);

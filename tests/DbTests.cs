@@ -59,6 +59,38 @@ public class DbTests
         Assert.Equal(["messier-31"], db.Marked().Select(m => m.Slug));
     }
 
+    private static MarkedImage Rule(string slug, string id, string tag, string reason) =>
+        M(slug, id) with { Tags = new Dictionary<string, string> { [tag] = reason } };
+
+    [Fact]
+    public void A_rule_tag_and_your_mark_live_on_one_row_and_unmark_keeps_the_rule_tag()
+    {
+        using var db = New();
+        db.SetTagged("constellation", ["messier-40"], [Rule("messier-40", "a", "constellation", "page: Serpens")]);
+        db.SetMarked("messier-40", "noirlab", "a", M("messier-40", "a"));
+        Assert.Equal(["constellation", "you"], Assert.Single(db.Marked()).Tags.Keys.Order());
+        db.SetMarked("messier-40", "noirlab", "a", null);
+        Assert.Equal("page: Serpens", Assert.Single(db.Marked()).Tags["constellation"]);
+    }
+
+    [Fact]
+    public void A_new_rule_run_replaces_its_tag_only_for_its_objects()
+    {
+        using var db = New();
+        db.SetTagged("names", ["messier-40", "messier-31"], [Rule("messier-40", "a", "names", "r"), Rule("messier-31", "b", "names", "r")]);
+        db.SetMarked("messier-40", "noirlab", "c", M("messier-40", "c"));
+        db.SetTagged("names", ["messier-40"], [Rule("messier-40", "d", "names", "r")]);
+        Assert.Equal(["b", "c", "d"], db.Marked().Select(m => m.SourceId).Order());
+    }
+
+    [Fact]
+    public void A_mark_saved_before_tags_reads_as_yours()
+    {
+        using var db = New();
+        db.Load(["""{"kind":"version","version":1}""", """{"kind":"marked","slug":"messier-40","source":"noirlab","sourceId":"a","title":"t","namesOnPage":[],"markedOn":"on"}"""]);
+        Assert.Equal("marked by you", Assert.Single(db.Marked()).Tags["you"]);
+    }
+
     [Fact]
     public void Approve_again_replaces_only_that_object_and_unapprove_takes_it_out()
     {

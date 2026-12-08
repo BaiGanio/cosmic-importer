@@ -1,8 +1,13 @@
+using BGAPI.Cosmic.Importer.Sources;
+
 namespace BGAPI.Cosmic.Importer.Rules;
 
-/// <summary>One approved image, written in full, so a new run cannot change it. Description: the text of its page.</summary>
+/// <summary>
+/// One approved image, written in full, so a new run cannot change it. Description: the text of its page.
+/// Released: the release date of its page. About: "About the Object" of its page.
+/// </summary>
 public sealed record ManifestImage(string Source, string SourceId, string Title, string Url, string ThumbUrl,
-    string Credit, string License, string SourcePage, string? Description = null);
+    string Credit, string License, string SourcePage, string? Description = null, string? Released = null, AboutObject? About = null);
 
 /// <summary>One approved object: its final images and its description (Wikidata) at the moment of the approve.</summary>
 public sealed record ManifestObject(string ApprovedOn, IReadOnlyList<ManifestImage> Images)
@@ -22,16 +27,19 @@ public static class Manifest
 {
     public sealed record Final(IReadOnlyList<ManifestImage> Images, IReadOnlyList<string> NotSent);
 
-    public static Final FinalSet(BuildCandidates.ObjectCandidates o, ReviewServer.Choices? choice)
+    /// <summary>ruleDrops: kept images a rule after the model dropped (ConstellationRule).</summary>
+    public static Final FinalSet(BuildCandidates.ObjectCandidates o, ReviewServer.Choices? choice,
+        IReadOnlyDictionary<(string Source, string Id), string>? ruleDrops = null)
     {
         var drop = (choice?.Drop ?? []).Select(p => (p.Source, p.Id)).ToHashSet();
         var keep = (choice?.Keep ?? []).Select(p => (p.Source, p.Id)).ToHashSet();
         var images = new List<ManifestImage>();
         var notSent = new List<string>();
-        foreach (var c in o.Candidates.Where(c => !drop.Contains((c.Source, c.SourceId))))
+        foreach (var c in o.Candidates.Where(c => !drop.Contains((c.Source, c.SourceId))
+                     && (ruleDrops is null || !ruleDrops.ContainsKey((c.Source, c.SourceId)))))
         {
             if (c.Url is null || c.ThumbUrl is null) { notSent.Add($"{c.Source} {c.SourceId}: no web size or no thumbnail"); continue; }
-            images.Add(new ManifestImage(c.Source, c.SourceId, c.Title, c.Url, c.ThumbUrl, c.Credit, c.License, c.SourcePage, c.Description));
+            images.Add(new ManifestImage(c.Source, c.SourceId, c.Title, c.Url, c.ThumbUrl, c.Credit, c.License, c.SourcePage, c.Description, c.Released, c.About));
         }
         foreach (var d in o.Dropped.Where(d => keep.Contains((d.Source, d.SourceId))))
             notSent.Add($"{d.Source} {d.SourceId}: brought back, but a dropped image has no license");

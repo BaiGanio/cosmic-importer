@@ -10,7 +10,8 @@ namespace BGAPI.Cosmic.Importer;
 /// <summary>
 /// X01 stage 3: builds out/image-candidates.json and docs/images-report.md from the
 /// cache only. Asks the web nothing (D45). Allowed hosts: docs/image-hosts.json (must match the brief and BGAPI Cosmic:ImageHosts).
-/// Also writes out/other-objects.json (D59). Code rules only: the model answers are shown on their own page (review, /model).
+/// A kept image whose page puts it in another constellation carries OtherConstellation; the review applies it after the model
+/// (ConstellationRule). Images whose page names only other objects (D59) are listed in the report. Code rules only: the model answers are shown on their own page (review, /model).
 /// Run: dotnet run --project src -- build-candidates [slug,slug,...]
 /// </summary>
 public static class BuildCandidates
@@ -78,7 +79,7 @@ public static class BuildCandidates
                     {
                         var f = Path.Combine(downloads, source.Name, "pages", id + ".html");
                         var page = File.Exists(f) ? SourcePages.Djangoplicity(File.ReadAllText(f)) : null;
-                        r = ImageCandidates.FromDjangoplicity(o.Slug, source.Name, Sites[source.Name], hit, page, terms, allowed);
+                        r = ImageCandidates.FromDjangoplicity(o.Slug, source.Name, Sites[source.Name], hit, page, terms, allowed, o.Constellation);
                         if (page is not null && OtherObjects.IsOther(page.Names, terms))
                             otherFinds.Add(new OtherObjects.Find(source.Name, hit.Id, hit.Title, page.Names, page.Credit,
                                 Sites[source.Name] + hit.PagePath, r.Candidate is not null ? "kept" : r.Dropped!.Reason, o.Slug, termOf[hit.Id]));
@@ -93,10 +94,7 @@ public static class BuildCandidates
 
         var outFile = Path.Combine(importer, "out", "image-candidates.json");
         File.WriteAllText(outFile, JsonSerializer.Serialize(new CandidatesFile(result), Json) + "\n");
-        var others = OtherObjects.Merge(otherFinds);
-        var othersFile = Path.Combine(importer, "out", "other-objects.json");
-        File.WriteAllText(othersFile, JsonSerializer.Serialize(new { note = "X01 D59: images whose page names only other objects. Names as the page writes them.", entries = others }, Json) + "\n");
-        Console.WriteLine($"Other objects: {others.Count} images; written: {othersFile}");
+        Console.WriteLine($"Kept, but the page puts them in another constellation (checked after the model): {result.Sum(r => r.Candidates.Count(c => c.OtherConstellation is not null))}");
         var report = Path.Combine(docs, "images-report.md");
         File.WriteAllText(report, Report(result, refused, notOnDisk, otherFinds));
         Console.WriteLine($"Candidates: {result.Sum(r => r.Candidates.Count)} for {result.Count} objects; refused: {refused.Count}");

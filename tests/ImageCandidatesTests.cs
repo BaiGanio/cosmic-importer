@@ -20,6 +20,29 @@ public class ImageCandidatesTests
     private static ImageCandidates.Result Esa(SearchHit hit, DjangoplicityPage? page) =>
         ImageCandidates.FromDjangoplicity("messier-42", "esahubble", "https://esahubble.org", hit, page, Terms, Allowed);
 
+    private static DjangoplicityPage In(params string[] constellations) =>
+        Page() with { About = new AboutObject(["M 42"], [], null, constellations, []), Released = "2000-08-24" };
+
+    private static ImageCandidates.Result EsaIn(DjangoplicityPage page, string? ours = "Orion") =>
+        ImageCandidates.FromDjangoplicity("messier-42", "esahubble", "https://esahubble.org", EsaHit(), page, Terms, Allowed, ours);
+
+    [Fact]
+    public void A_page_in_another_constellation_is_kept_and_flagged_for_after_the_model()
+    {
+        var c = EsaIn(In("Serpens Caput")).Candidate!;
+        Assert.Equal("the page says Serpens Caput, the object is in Orion", c.OtherConstellation);
+        Assert.Equal("2000-08-24", c.Released);
+    }
+
+    [Fact]
+    public void A_page_in_our_constellation_or_with_none_is_kept_with_its_date_and_box()
+    {
+        var c = EsaIn(In("Taurus", "Orion")).Candidate!;
+        Assert.Equal(("2000-08-24", "Orion", null), (c.Released, c.About!.Constellations[1], c.OtherConstellation));
+        Assert.Null(EsaIn(In()).Candidate!.OtherConstellation);
+        Assert.Null(EsaIn(In("Taurus"), ours: null).Candidate!.OtherConstellation);
+    }
+
     [Fact]
     public void A_good_page_is_a_candidate_with_its_allowed_sizes_only()
     {

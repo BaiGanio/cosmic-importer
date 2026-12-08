@@ -13,7 +13,7 @@ namespace BGAPI.Cosmic.Importer;
 /// of an object = its kept images - drop + keep, so a new ranking run keeps the human choices. Listens on http://localhost:5199/ only, until Ctrl+C. No tests (D24).
 /// The model page (/model): what the model said about each kept image, next to the code score. A model drop counts
 /// only when the human agrees; an agree is saved at once as a drop in the picks (ModelReview). An agree with an
-/// R9 drop (another object) also marks it "other object", unless the human turned that off on the card.
+/// R9-only drop (another object) also marks it "other object", unless the human turned that off on the card.
 /// All decisions go to data/cosmic.db (Db). When the server stops, it writes the backup docs/decisions.jsonl.
 /// Run: dotnet run --project src -- review [model]
 /// </summary>
@@ -46,7 +46,9 @@ public static class ReviewServer
         var read = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var candidates = JsonSerializer.Deserialize<BuildCandidates.CandidatesFile>(await File.ReadAllTextAsync(candidatesFile), read)!;
         var kept = candidates.Objects.ToDictionary(o => o.Slug, o => o.Candidates.Select(c => (c.Source, c.SourceId)).ToHashSet());
-        var dropped = candidates.Objects.ToDictionary(o => o.Slug, o => o.Dropped.Select(c => (c.Source, c.SourceId)).ToHashSet());
+        // Bring back: a dropped image, or a kept one the constellation rule can drop after the model.
+        var dropped = candidates.Objects.ToDictionary(o => o.Slug, o => o.Dropped.Select(c => (c.Source, c.SourceId))
+            .Concat(o.Candidates.Where(c => c.OtherConstellation is not null).Select(c => (c.Source, c.SourceId))).ToHashSet());
         var facts = SearchMeasure.Load(importer, candidates.Objects.Select(o => o.Slug)).ToDictionary(o => o.Slug);
         var pageText = new Dictionary<(string, string), (IReadOnlyList<string> Names, string? Description)>();
 
@@ -86,14 +88,26 @@ public static class ReviewServer
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", html);
             else if (ctx.Request.HttpMethod == "GET" && path == "/data")
             {
+                var drops = RuleDrops();
                 var picks = db.Picks();
+                // The constellation drops show in the Dropped tab, with their reason.
+                var objects = candidates.Objects.Select(o => o with
+                {
+                    Candidates = o.Candidates.Where(c => !drops[o.Slug].ContainsKey((c.Source, c.SourceId))).ToList(),
+                    Dropped = o.Dropped.Concat(o.Candidates.Where(c => drops[o.Slug].ContainsKey((c.Source, c.SourceId)))
+                        .Select(c => new DroppedImage(o.Slug, c.Source, c.SourceId, c.Title, c.Type, "constellation", drops[o.Slug][(c.Source, c.SourceId)],
+                            c.Credit, c.SourcePage, c.Sizes, c.Url, c.ThumbUrl) { Description = c.Description, Released = c.Released, About = c.About })).ToList(),
+                }).ToList();
                 await SendAsync(ctx, 200, "application/json",
-                    JsonSerializer.Serialize(new { objects = candidates.Objects, picks, approval = Approval(), marked = MarkedKeys() }, BuildCandidates.Json));
+                    JsonSerializer.Serialize(new { objects, picks, approval = Approval(drops), marked = MarkedKeys() }, BuildCandidates.Json));
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/marked")
                 await SendAsync(ctx, 200, "text/html; charset=utf-8", markedHtml);
             else if (ctx.Request.HttpMethod == "GET" && path == "/marked/data")
+            {
+                RuleDrops();
                 await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { images = db.Marked() }, BuildCandidates.Json));
+            }
             else if (ctx.Request.HttpMethod == "POST" && path == "/mark")
             {
                 if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
@@ -105,10 +119,10 @@ public static class ReviewServer
                 if (body.Mark && (entry = MarkEntry(slug, source, id)) is null)
                 { await SendAsync(ctx, 400, "text/plain", $"unknown image {source} {id} for {slug}"); return; }
                 db.SetMarked(slug, source, id, entry);
-                await SendAsync(ctx, 200, "text/plain", $"{(body.Mark ? "marked" : "unmarked")} {source} {id}: {db.MarkedCount()} marked");
+                await SendAsync(ctx, 200, "text/plain", $"{(body.Mark ? "marked" : "unmarked")} {source} {id}: {db.MarkedCount()} in the other objects");
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/approval")
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(Approval(), BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(Approval(RuleDrops()), BuildCandidates.Json));
             else if (ctx.Request.HttpMethod == "POST" && path == "/approve")
             {
                 if (ctx.Request.ContentLength64 > MaxBody) { await SendAsync(ctx, 413, "text/plain", "too big"); return; }
@@ -118,7 +132,7 @@ public static class ReviewServer
                 if (o is null) { await SendAsync(ctx, 400, "text/plain", $"unknown object {body?.Slug}"); return; }
                 var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
                 // The final set from the saved choices, written in full: a new run of build-candidates or agent cannot change it.
-                var final = Manifest.FinalSet(o, db.Picks().GetValueOrDefault(o.Slug));
+                var final = Manifest.FinalSet(o, db.Picks().GetValueOrDefault(o.Slug), RuleDrops()[o.Slug]);
                 db.SetApproval(o.Slug, body!.Approve
                     ? new ManifestObject(now, final.Images) { Description = facts[o.Slug].Description }
                     : null);
@@ -135,6 +149,7 @@ public static class ReviewServer
                 var rules = await File.ReadAllTextAsync(Path.Combine(docs, "image-rules.md"));
                 var ruleIds = AgentCheck.RuleIds(rules);
                 var drops = db.Picks().ToDictionary(p => p.Key, p => (p.Value.Drop ?? []).Select(x => (x.Source, x.Id)).ToHashSet());
+                var ruleDrops = RuleDrops();
                 var objects = candidates.Objects.Select(o => new
                 {
                     o.Slug,
@@ -149,10 +164,11 @@ public static class ReviewServer
                             State = view.State switch { ModelState.Drop => "drop", ModelState.Keep => "keep", _ => "notChecked" },
                             view.OldRules,
                             Dropped = drops.TryGetValue(o.Slug, out var d) && d.Contains((c.Source, c.SourceId)),
+                            Constellation = ruleDrops[o.Slug].GetValueOrDefault((c.Source, c.SourceId)),
                         };
                     }).ToList(),
                 }).ToList();
-                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects, approval = Approval(), marked = MarkedKeys() }, BuildCandidates.Json));
+                await SendAsync(ctx, 200, "application/json", JsonSerializer.Serialize(new { model, objects, approval = Approval(ruleDrops), marked = MarkedKeys() }, BuildCandidates.Json));
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/model/agree")
             {
@@ -219,20 +235,35 @@ public static class ReviewServer
             var (names, text) = AgentRun.PageText(downloads, source, id);
             var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
             return k is not null
-                ? new MarkedImage(slug, source, id, k.Title, k.Type, names, k.Credit, k.SourcePage, k.Url, k.ThumbUrl, now) { Description = k.Description }
-                : new MarkedImage(slug, source, id, d!.Title, d.Type, names, d.Credit, d.SourcePage, d.Url, d.ThumbUrl, now) { Description = text };
+                ? new MarkedImage(slug, source, id, k.Title, k.Type, names, k.Credit, k.SourcePage, k.Url, k.ThumbUrl, now) { Description = k.Description, Released = k.Released, About = k.About }
+                : new MarkedImage(slug, source, id, d!.Title, d.Type, names, d.Credit, d.SourcePage, d.Url, d.ThumbUrl, now) { Description = d.Description ?? text, Released = d.Released, About = d.About };
         }
 
-        List<string> MarkedKeys() => db.Marked().Select(m => $"{m.Slug}|{m.Source}|{m.SourceId}").ToList();
+        // The star on a card: marked by you. Rows with only a rule tag show on the Marked page.
+        List<string> MarkedKeys() => db.Marked().Where(m => m.Tags.ContainsKey(Marked.You)).Select(m => $"{m.Slug}|{m.Source}|{m.SourceId}").ToList();
 
-        // Per object: the final set now (from the saved choices), and what the official set holds.
-        Dictionary<string, object> Approval()
+        // The constellation rule after the model (ConstellationRule), per object. The "other objects" (tag constellation) follow it.
+        Dictionary<string, Dictionary<(string Source, string Id), string>> RuleDrops()
+        {
+            var rules = File.ReadAllText(Path.Combine(docs, "image-rules.md"));
+            var ruleIds = AgentCheck.RuleIds(rules);
+            var picks = db.Picks();
+            var all = candidates.Objects.ToDictionary(o => o.Slug,
+                o => ConstellationRule.Drops(o, picks.GetValueOrDefault(o.Slug), c => ViewFor(o.Slug, c, rules, ruleIds).State));
+            var entries = all.SelectMany(p => p.Value.Select(d => MarkEntry(p.Key, d.Key.Source, d.Key.Id)! with
+                { Tags = new Dictionary<string, string> { [Marked.Constellation] = d.Value } })).ToList();
+            db.SetTagged(Marked.Constellation, all.Keys, entries);
+            return all;
+        }
+
+        // Per object: the final set now (from the saved choices and the rule drops), and what the official set holds.
+        Dictionary<string, object> Approval(Dictionary<string, Dictionary<(string Source, string Id), string>> ruleDrops)
         {
             var picks = db.Picks();
             var approved = db.Approvals();
             return candidates.Objects.ToDictionary(o => o.Slug, o =>
             {
-                var final = Manifest.FinalSet(o, picks.GetValueOrDefault(o.Slug));
+                var final = Manifest.FinalSet(o, picks.GetValueOrDefault(o.Slug), ruleDrops[o.Slug]);
                 var description = facts[o.Slug].Description;
                 approved.TryGetValue(o.Slug, out var a);
                 return (object)new

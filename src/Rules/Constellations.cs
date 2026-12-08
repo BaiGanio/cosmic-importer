@@ -101,4 +101,15 @@ public static class Constellations
 
     public static string? FullName(string? code) =>
         code is not null && ByCode.TryGetValue(code, out var name) ? name : null;
+
+    /// <summary>The same constellation: case and accents do not count (Bootes = Boötes); Serpens Caput and Serpens Cauda are Serpens.</summary>
+    public static bool Same(string a, string b) => Key(a) == Key(b);
+
+    private static string Key(string name)
+    {
+        var plain = new string(name.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(ch => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).Trim().ToLowerInvariant();
+        return plain.StartsWith("serpens", StringComparison.Ordinal) ? "serpens" : plain;
+    }
 }
