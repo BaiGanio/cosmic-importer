@@ -4,7 +4,7 @@
 year nobody has to work it out again. Change this file when the approach changes, and add a
 decision row (D…) in `README.md`.
 
-Sources and credits: `SOURCES.md`. What is on disk: `INVENTORY.md`.
+Sources and credits: `data-sources.md`. What is on disk: `INVENTORY.md`.
 
 ## The pipeline
 
@@ -29,7 +29,7 @@ did not check (D5).
 - **Cache every answer on disk.** A second run asks the web nothing it already asked.
 - **Downloads are untrusted.** Each source has its own folder. Code in a download is deleted,
   never run.
-- **A source with unknown terms is not used** (`SOURCES.md` marks it "not checked").
+- **A source with unknown terms is not used** (`data-sources.md` marks it "terms not checked yet").
 - **Do not change BGAPI or the brief to fit the data.** A misfit becomes a `CF-` item on the BGAPI board
   or a platform-plan item.
 

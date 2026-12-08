@@ -7,9 +7,9 @@ This README is a tutorial. Do the steps in order. Each step tells you what to ru
 and how to look at it.
 
 - Why we do it like this: [`docs/APPROACH.md`](docs/APPROACH.md)
-- Sources and credits: [`docs/SOURCES.md`](docs/SOURCES.md)
+- Sources and credits: [`docs/data-sources.md`](docs/data-sources.md) (a copy from the platform; do not edit it here)
 - What is downloaded: [`docs/INVENTORY.md`](docs/INVENTORY.md)
-- The contract: the BGAPI brief, `BGAPI/Docs/briefs/cosmic-origins.md`. The decisions (D1-D60): BGAPI lab X01.
+- The contract: [`docs/briefs/cosmic-origins.md`](docs/briefs/cosmic-origins.md) (a copy from the platform). The decisions (D1-D60): BGAPI lab X01.
 - Moved from `BGAPI/Tools/BGAPI.Cosmic.Importer/` on 2026-11-27
   ([BaiGanio/baiganio-platform#4](https://github.com/BaiGanio/baiganio-platform/issues/4)).
 
