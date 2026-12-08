@@ -1,6 +1,6 @@
 # Brief: Cosmic Origins on BGAPI (cosmic-importer)
 
-> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#5, #6), 2026-12-08 (BaiGanio/baiganio-platform#7). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
+> Status: APPROVED 2026-11-28 (BaiGanio/baiganio-platform#4). Revised 2026-11-28 (BaiGanio/baiganio-platform#5, #6), 2026-12-08 (BaiGanio/baiganio-platform#7, #8, #9). Copied from baiganio-platform `plans/cosmic-origins/brief-cosmic-importer.md`. Do not edit it here.
 > To change it, open an issue in `BaiGanio/baiganio-platform` (template "Change request").
 > Master plan: baiganio-platform `plans/cosmic-origins/README.md` (private).
 > This brief has all you need. You do not need the platform repo.
@@ -78,7 +78,11 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
   "facts":   [{ "key": "diameter", "label": "Diameter", "value": "152000", "unit": "ly" }],
   "images":  [{ "url": "https://images-assets.nasa.gov/...", "thumbUrl": "https://images-assets.nasa.gov/...",
                 "credit": "NASA/JPL-Caltech", "license": "public-domain", "sourcePage": "https://images.nasa.gov/details/...",
-                "description": "The text of the image page." }],
+                "title": "The title of the image page.",
+                "description": "The text of the image page.",
+                "released": "2000-08-24",
+                "aboutObject": { "names": ["Messier 31", "Andromeda Galaxy"], "types": ["Local Universe : Galaxy : Type : Spiral"],
+                                 "distance": "2.5 million light years", "constellations": ["Andromeda"], "categories": ["Galaxies"] } }],
   "sources": [{ "catalog": "OpenNGC", "catalogId": "NGC0224", "license": "CC-BY-SA-4.0", "url": "https://github.com/mattiaverga/OpenNGC" }],
   "updatedAt": "2026-11-24T10:00:00Z"
 }
@@ -92,6 +96,12 @@ The token has audience `bgapi-api` and the role `cosmic-import`.
 - Image `url` / `thumbUrl`: `https` only, on one of these hosts: `images-assets.nasa.gov`,
   `cdn.esahubble.org`, `cdn.esawebb.org`, `cdn.eso.org`, `storage.noirlab.edu`.
 - Image `description`: optional, plain text (no HTML), as the image page gives it. Max 4000 characters.
+- Image `title`: optional, plain text (no HTML), as the image page gives it. Max 300 characters.
+- Image `released`: optional, `yyyy-MM-dd`, the release date of the image page. An unsure date is left out.
+- Image `aboutObject`: optional, the "About the Object" box of the image page, as the page writes it:
+  `names`, `types`, `constellations`, `categories` (lists of plain-text strings, max 50 items, each max
+  200 characters) and `distance` (plain text, max 200). Every field is optional. NASA pages have no box.
+  It describes the image, not our object: never copy it into the object's facts.
 - Units are in the field name (`distanceLy`). Values special to one catalog go in `facts`.
 - `updatedAt` is set by BGAPI. It is ignored on import.
 
@@ -116,6 +126,8 @@ The machine-readable contract is `cosmic.schema.json` (copied next to this brief
    `COSMIC_IMPORTER_SECRET`.
 6. `send --fresh` to local BGAPI prints `deleted: n`, then `rejected: 0`. After it, `/catalog`
    holds only the approved objects. A plain `send` never calls a delete.
+7. Every image sent carries its `title`, and `released` and `aboutObject` when the page has them.
+   Objects approved before 2026-11-28 are approved again first, so they carry these fields.
 
 ## Doc updates
 
