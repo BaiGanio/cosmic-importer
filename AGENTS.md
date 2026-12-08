@@ -3,7 +3,8 @@
 A local C#/.NET tool. It builds the Cosmic Origins catalog data and sends it to BGAPI
 (`POST /api/cosmic/import`, Keycloak client `cosmic-importer`). It runs on one Mac, about
 once a year. It is not deployed. Start with `README.md`: it is the step-by-step tutorial.
-Why it works this way: `docs/APPROACH.md`.
+Why it works this way: `docs/APPROACH.md`. Open work and loose ends: `A2D.md`. Read it at the start
+of a session.
 
 ## Rules
 
